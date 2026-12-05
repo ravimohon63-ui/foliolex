@@ -1,0 +1,227 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #EFE4D0;
+    color: #111111;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #EFE4D0;
+    color: #111111;
+  }
+}
+
+.ds-headline {
+  font-family: 'Anton', Impact, sans-serif;
+  text-transform: uppercase;
+  color: #111111;
+  line-height: 0.98;
+  letter-spacing: 0.01em;
+  text-shadow: 4px 4px 0px #F4A04A;
+}
+
+.ds-body {
+  font-family: 'Archivo', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: #111111;
+}
+
+.ds-label {
+  font-family: 'Archivo', sans-serif;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: #111111;
+}
+
+.ds-pill-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-radius: 9999px;
+  border: 2px solid #111111;
+  background-color: #EFE4D0;
+  color: #111111;
+  font-family: 'Archivo', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  box-shadow: 0px 4px 0px #F4A04A;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease;
+  cursor: pointer;
+}
+
+.ds-pill-button:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 6px 0px #F4A04A;
+}
+
+.ds-pill-button:active {
+  transform: translate(1px, 2px);
+  box-shadow: 1px 2px 0px #F4A04A;
+}
+
+.ds-pill-button:focus-visible {
+  outline: 2px solid #111111;
+  outline-offset: 3px;
+}
+
+.ds-search-shell {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 9999px;
+  border: 2px solid #111111;
+  background-color: #EFE4D0;
+  box-shadow: 0px 4px 0px #F4A04A;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease;
+}
+
+.ds-search-shell:focus-within {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 5px 0px #F4A04A;
+}
+
+.ds-article-prose {
+  font-family: 'Archivo', sans-serif;
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.7;
+  letter-spacing: 0em;
+  color: #111111;
+}
+
+.ds-article-lead {
+  font-family: 'Archivo', sans-serif;
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1.62;
+  letter-spacing: -0.005em;
+  color: #111111;
+}
+
+.ds-section-heading {
+  font-family: 'Anton', Impact, sans-serif;
+  text-transform: uppercase;
+  color: #111111;
+  font-size: 28px;
+  line-height: 1.06;
+  letter-spacing: 0.015em;
+  text-shadow: 2px 2px 0px #F4A04A;
+  text-wrap: balance;
+}
+
+.ds-drop-cap::first-letter {
+  float: left;
+  font-family: 'Anton', Impact, sans-serif;
+  font-size: 2.65em;
+  line-height: 0.86;
+  padding-right: 0.14em;
+  padding-top: 0.06em;
+  color: #111111;
+}
+
+.ds-drop-cap::after {
+  content: '';
+  display: block;
+  clear: both;
+}
+
+.ds-article-heading {
+  font-family: 'Archivo', sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111111;
+}
+
+@keyframes jug-wave-drift {
+  0% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-14px);
+  }
+  100% {
+    transform: translateX(0px);
+  }
+}
+
+@keyframes jug-wave-slosh {
+  0% {
+    transform: translateX(-14px) translateY(0px);
+  }
+  50% {
+    transform: translateX(0px) translateY(1.2px);
+  }
+  100% {
+    transform: translateX(-14px) translateY(0px);
+  }
+}
+
+.ds-jug-wave {
+  animation: jug-wave-drift 4.2s ease-in-out infinite;
+}
+
+.ds-jug-wave-active {
+  animation: jug-wave-slosh 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-jug-wave,
+  .ds-jug-wave-active {
+    animation: none;
+  }
+}
+
+@keyframes receipt-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+.ds-receipt-panel {
+  animation: receipt-panel-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes drawer-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0px);
+  }
+}
+
+.ds-drawer-slide-in {
+  animation: drawer-slide-in 190ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-receipt-panel,
+  .ds-drawer-slide-in {
+    animation: none;
+  }
+}
