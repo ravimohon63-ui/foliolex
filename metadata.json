@@ -1,6 +1,6 @@
 {
-  "name": "Warm Print Design System",
-  "description": "Design system specimen featuring cream, ink, orange, and tan palette with Anton display headlines and Archivo typography.",
+  "name": "Folio",
+  "description": "The encyclopedia where every sentence carries a receipt. Verified citations, surfaced disagreements, and adjustable reading depth over Wikipedia and Wikidata.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

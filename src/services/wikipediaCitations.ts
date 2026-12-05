@@ -1,16 +1,22 @@
 import {
   cleanReferenceText,
+  encodeInlineEntityToken,
   encodeInlineRefToken,
   normalizeReferenceUrl,
   normalizeWikiFragmentId,
   parseAnnotatedParagraphSentences,
   type ArticleReference,
 } from '../utils/sourceReceipts';
-import type { ArticleBlock, DisambiguationOption } from '../utils/wikipediaParser';
+import type {
+  ArticleBlock,
+  ArticleFigure,
+  DisambiguationOption,
+} from '../utils/wikipediaParser';
 
 export interface WikipediaParsedReceiptsResult {
   blocks: ArticleBlock[];
   referencesById: Record<string, ArticleReference>;
+  figures: ArticleFigure[];
 }
 
 const BACK_MATTER_HEADINGS = new Set([
@@ -86,9 +92,34 @@ function serializeInlineWithRefTokens(
       }
       return '';
     }
-    // Skip Wikipedia maintenance tags like [citation needed]
     if (el.classList.contains('noprint') || el.classList.contains('Inline-Template')) {
       return '';
+    }
+  }
+
+  // Restore internal /wiki/... links as clickable entity chips
+  if (tag === 'a') {
+    const href = el.getAttribute('href') ?? '';
+    const isBroken = el.classList.contains('new');
+    const isArticleHref =
+      !isBroken &&
+      href.startsWith('/wiki/') &&
+      !/^\/wiki\/(?:Special|Wikipedia|Help|Category|File|Portal|Template|Talk|Module|Draft|TimedText):/i.test(
+        href,
+      );
+
+    if (isArticleHref) {
+      const displayText = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const rawSlug = href.slice('/wiki/'.length).split('#')[0] ?? '';
+      let targetTitle = '';
+      try {
+        targetTitle = decodeURIComponent(rawSlug).replace(/_/g, ' ').trim();
+      } catch {
+        targetTitle = rawSlug.replace(/_/g, ' ').trim();
+      }
+      if (targetTitle && displayText.length >= 2) {
+        return encodeInlineEntityToken(targetTitle, displayText);
+      }
     }
   }
 
@@ -97,6 +128,77 @@ function serializeInlineWithRefTokens(
     output += serializeInlineWithRefTokens(child, referencesById);
   }
   return output;
+}
+
+function extractFiguresFromHtmlRoot(root: Element, maxFigures = 3): ArticleFigure[] {
+  const figures: ArticleFigure[] = [];
+  const seenSrc = new Set<string>();
+
+  const candidates = Array.from(root.querySelectorAll('figure, .thumbinner'));
+  for (const el of candidates) {
+    if (el.closest('.infobox, .navbox, .vertical-navbox, .metadata, .sistersitebox')) {
+      continue;
+    }
+    const img = el.querySelector('img');
+    if (!img) {
+      continue;
+    }
+    let src = img.getAttribute('src') || img.getAttribute('data-src') || '';
+    if (!src) {
+      continue;
+    }
+    if (src.startsWith('//')) {
+      src = `https:${src}`;
+    } else if (src.startsWith('/')) {
+      src = `https://en.wikipedia.org${src}`;
+    }
+
+    if (
+      seenSrc.has(src) ||
+      /\.svg(?:\?|$)/i.test(src) && /flag|icon|symbol|logo|OOjs/i.test(src)
+    ) {
+      continue;
+    }
+
+    const width = Number.parseInt(img.getAttribute('width') ?? '', 10) || 440;
+    const height = Number.parseInt(img.getAttribute('height') ?? '', 10) || 300;
+    if (width < 120 || height < 90) {
+      continue;
+    }
+
+    const figcaption =
+      el.querySelector('figcaption, .thumbcaption')?.textContent?.replace(/\s+/g, ' ').trim() ??
+      '';
+    const alt = img.getAttribute('alt')?.trim() || figcaption || 'Article illustration';
+    if (!figcaption && !alt) {
+      continue;
+    }
+
+    const originalAnchor = el.querySelector('a[href*="/wiki/File:"]');
+    const fileHref = originalAnchor?.getAttribute('href');
+    const originalSrc = fileHref
+      ? fileHref.startsWith('http')
+        ? fileHref
+        : `https://en.wikipedia.org${fileHref}`
+      : src;
+
+    seenSrc.add(src);
+    figures.push({
+      src,
+      originalSrc,
+      alt,
+      caption: figcaption || alt,
+      attribution: 'Wikimedia Commons',
+      width,
+      height,
+    });
+
+    if (figures.length >= maxFigures) {
+      break;
+    }
+  }
+
+  return figures;
 }
 
 export function parseWikipediaHtmlToBlocksAndReferences(
@@ -135,6 +237,9 @@ export function parseWikipediaHtmlToBlocksAndReferences(
     };
   }
 
+  // Extract inline Wikimedia figures before cleaning non-prose boxes
+  const figures = extractFiguresFromHtmlRoot(root, 3);
+
   // 2. Remove non-prose elements from a working copy before scanning headings & paragraphs
   const proseRoot = root.cloneNode(true) as Element;
   proseRoot
@@ -148,7 +253,6 @@ export function parseWikipediaHtmlToBlocksAndReferences(
 
   const elements = Array.from(proseRoot.querySelectorAll('h2, h3, h4, p'));
   for (const el of elements) {
-    // Ensure element isn't nested inside a skipped container or blockquote table
     if (el.closest('ol.references, .reflist')) {
       continue;
     }
@@ -198,7 +302,6 @@ export function parseWikipediaHtmlToBlocksAndReferences(
     });
   }
 
-  // Prune empty headings cleanly
   const pruned: ArticleBlock[] = [];
   for (let i = 0; i < blocks.length; i += 1) {
     const current = blocks[i];
@@ -226,6 +329,7 @@ export function parseWikipediaHtmlToBlocksAndReferences(
   return {
     blocks: pruned,
     referencesById,
+    figures,
   };
 }
 
@@ -247,8 +351,6 @@ export function parseWikipediaHtmlToDisambiguationOptions(
   const seen = new Set<string>();
 
   for (const li of Array.from(working.querySelectorAll('ul > li'))) {
-    // Skip nested sub-lists that sit inside another list item to avoid duplicate outer descriptions,
-    // or handle leaf anchors cleanly
     const primaryAnchor = Array.from(li.querySelectorAll('a[href^="/wiki/"]')).find((a) => {
       if (a.classList.contains('new')) {
         return false;
@@ -275,7 +377,6 @@ export function parseWikipediaHtmlToDisambiguationOptions(
       continue;
     }
 
-    // Build concise description by reading the list item's text without nested child lists
     const liClone = li.cloneNode(true) as Element;
     liClone.querySelectorAll('ul, ol, style, script').forEach((n) => n.remove());
     const fullText = (liClone.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -313,9 +414,11 @@ export async function fetchWikipediaReceipts(
     origin: '*',
   });
 
-  const response = await fetch(`https://en.wikipedia.org/w/api.php?${params.toString()}`, {
+  const response = await fetch(`/api/wiki/parse?${params.toString()}`, {
     signal,
-  });
+  }).catch(() =>
+    fetch(`https://en.wikipedia.org/w/api.php?${params.toString()}`, { signal }),
+  );
   if (!response.ok) {
     throw new Error(`Wikipedia parse returned ${response.status}`);
   }
@@ -345,9 +448,11 @@ export async function fetchWikipediaDisambiguationOptions(
     origin: '*',
   });
 
-  const response = await fetch(`https://en.wikipedia.org/w/api.php?${params.toString()}`, {
+  const response = await fetch(`/api/wiki/parse?${params.toString()}`, {
     signal,
-  });
+  }).catch(() =>
+    fetch(`https://en.wikipedia.org/w/api.php?${params.toString()}`, { signal }),
+  );
   if (!response.ok) {
     throw new Error(`Wikipedia parse returned ${response.status}`);
   }

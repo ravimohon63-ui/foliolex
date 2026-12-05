@@ -44,22 +44,42 @@ export function buildDepthCacheKey(pageId: number, level: DepthLevel): string {
   return `${pageId}:${level}`;
 }
 
-export function buildTitleDepthCacheKey(title: string, level: DepthLevel): string {
-  return `folio:depth:v1:${title.trim().toLowerCase()}:${level}`;
+export function computeBlocksContentHash(blocks: readonly ArticleBlock[]): string {
+  let hash = 2166136261;
+  for (const block of blocks) {
+    const line = `${block.type}:${block.level ?? 0}:${block.text}`;
+    for (let i = 0; i < line.length; i += 1) {
+      hash ^= line.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  return (hash >>> 0).toString(36);
+}
+
+export function buildTitleDepthCacheKey(
+  title: string,
+  level: DepthLevel,
+  sourceHash?: string,
+): string {
+  const base = `folio:depth:v1:${title.trim().toLowerCase()}:${level}`;
+  return sourceHash ? `${base}:${sourceHash}` : base;
 }
 
 export function buildServerChunkCacheKey(
   title: string,
   level: DepthLevel,
   chunkIndex: number,
+  sourceHash?: string,
 ): string {
-  return `${title.trim().toLowerCase()}:${level}:chunk-${chunkIndex}`;
+  const base = `${title.trim().toLowerCase()}:${level}:chunk-${chunkIndex}`;
+  return sourceHash ? `${base}:${sourceHash}` : base;
 }
 
 export interface CachedDepthEntry {
   blocks: ArticleBlock[];
   chunksCompleted: number;
   totalChunks: number;
+  sourceHash?: string;
 }
 
 function countWords(text: string): number {
@@ -67,10 +87,6 @@ function countWords(text: string): number {
   return matches ? matches.length : 0;
 }
 
-/**
- * Splits article blocks into sequential ~800-word chunks while keeping
- * section headings paired with their following paragraphs.
- */
 export function splitBlocksIntoWordChunks(
   blocks: readonly ArticleBlock[],
   targetWords = 800,
@@ -93,7 +109,6 @@ export function splitBlocksIntoWordChunks(
       hasParagraph &&
       currentWords + blockWords > targetWords
     ) {
-      // Pull any trailing headings at the tail of `current` onto the next chunk
       const carriedHeadings: ArticleBlock[] = [];
       while (current.length > 0 && current[current.length - 1].type === 'heading') {
         const tail = current.pop();
@@ -148,6 +163,7 @@ export function parseCachedDepthEntry(raw: string | null): CachedDepthEntry | nu
       blocks: cleanBlocks,
       chunksCompleted: Math.min(parsed.chunksCompleted, parsed.totalChunks),
       totalChunks: parsed.totalChunks,
+      ...(typeof parsed.sourceHash === 'string' ? { sourceHash: parsed.sourceHash } : {}),
     };
   } catch {
     return null;
@@ -223,9 +239,10 @@ function sanitizeSentenceReceipts(rawSentences: unknown): SentenceReceipt[] | un
       continue;
     }
     const rec = item as { text?: unknown; refIds?: unknown };
-    const text = typeof rec.text === 'string'
-      ? rec.text.replace(/\s*\[cite_note[^\]]*\]/gi, '').trim()
-      : '';
+    const text =
+      typeof rec.text === 'string'
+        ? rec.text.replace(/\s*\[cite_note[^\]]*\]/gi, '').trim()
+        : '';
     if (!text) {
       continue;
     }
@@ -272,9 +289,10 @@ export function sanitizeRewrittenBlocks(raw: unknown): ArticleBlock[] {
       text?: unknown;
       sentences?: unknown;
     };
-    const rawText = typeof record.text === 'string'
-      ? record.text.replace(/\s*\[cite_note[^\]]*\]/gi, '').trim()
-      : '';
+    const rawText =
+      typeof record.text === 'string'
+        ? record.text.replace(/\s*\[cite_note[^\]]*\]/gi, '').trim()
+        : '';
 
     if (record.type === 'heading') {
       if (!rawText) {
@@ -301,7 +319,6 @@ export function sanitizeRewrittenBlocks(raw: unknown): ArticleBlock[] {
     }
   }
 
-  // Prune headings with no following paragraph before next heading of same/higher rank
   const pruned: ArticleBlock[] = [];
   for (let i = 0; i < normalized.length; i += 1) {
     const current = normalized[i];
@@ -347,8 +364,13 @@ export function sanitizeDisagreements(raw: unknown): SourceDisagreement[] {
     }
     const rec = item as {
       refIds?: unknown;
+      opposingRefIds?: unknown;
       note?: unknown;
       opposingSource?: unknown;
+      targetSentence?: unknown;
+      claimA?: unknown;
+      claimB?: unknown;
+      verifiedByLlm?: unknown;
     };
     const note = typeof rec.note === 'string' ? rec.note.trim() : '';
     if (!note) {
@@ -367,6 +389,15 @@ export function sanitizeDisagreements(raw: unknown): SourceDisagreement[] {
       continue;
     }
 
+    const opposingRefIds: string[] = [];
+    if (Array.isArray(rec.opposingRefIds)) {
+      for (const id of rec.opposingRefIds) {
+        if (typeof id === 'string' && id.trim()) {
+          opposingRefIds.push(id.trim());
+        }
+      }
+    }
+
     const opposingSource =
       typeof rec.opposingSource === 'string' && rec.opposingSource.trim()
         ? rec.opposingSource.trim()
@@ -374,8 +405,15 @@ export function sanitizeDisagreements(raw: unknown): SourceDisagreement[] {
 
     cleaned.push({
       refIds,
+      ...(opposingRefIds.length > 0 ? { opposingRefIds } : {}),
       note,
       opposingSource,
+      ...(typeof rec.targetSentence === 'string' && rec.targetSentence.trim()
+        ? { targetSentence: rec.targetSentence.trim() }
+        : {}),
+      ...(typeof rec.claimA === 'string' && rec.claimA.trim() ? { claimA: rec.claimA.trim() } : {}),
+      ...(typeof rec.claimB === 'string' && rec.claimB.trim() ? { claimB: rec.claimB.trim() } : {}),
+      ...(typeof rec.verifiedByLlm === 'boolean' ? { verifiedByLlm: rec.verifiedByLlm } : {}),
     });
   }
 

@@ -1,19 +1,34 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  FileText,
+  GitCompareArrows,
+  Maximize2,
+  MessageSquareText,
+  Minimize2,
+  Scale,
+  Send,
+  StickyNote as NoteIcon,
+} from 'lucide-react';
 import type { CreateStickyNoteInput } from '../App';
 import {
   DepthRewriteApiError,
   isRateLimitStatusOrMessage,
+  requestArticleDisagreements,
   requestArticleDepthRewrite,
+  requestScopedAsk,
+  requestVerifyCitationClaim,
+  type ScopedAskResult,
 } from '../services/articleDepth';
 import {
+  fetchWikidataKeyFacts,
   fetchWikipediaOutcome,
   fetchWikipediaSimilarTitles,
   fetchWikipediaSummaryOutcome,
@@ -25,42 +40,67 @@ import {
 import { groupArticleIntoSections } from '../utils/articleSections';
 import {
   buildTitleDepthCacheKey,
+  computeBlocksContentHash,
   parseCachedDepthEntry,
-  splitBlocksIntoWordChunks,
   type CachedDepthEntry,
   type DepthLevel,
 } from '../utils/depthRewrite';
+import { computeRewriteDiff } from '../utils/diffEngine';
+import {
+  buildArticleHref,
+  buildCompareHref,
+} from '../utils/routing';
 import { extractSourceDisagreements } from '../utils/sourceDisagreements';
 import {
-  findDisagreementForRefs,
+  inferReferenceMetadata,
   type ArticleReference,
+  type InlineEntityMention,
   type SourceDisagreement,
+  type SourceVerificationResult,
 } from '../utils/sourceReceipts';
 import {
-  computeNonOverlappingNotePositions,
   getParagraphPlainText,
   resolveParagraphHighlightRanges,
   splitSentenceWithNoteHighlights,
   type StickyNote,
   type StickyNoteType,
 } from '../utils/stickyNotes';
+import { extractArticleTimeline } from '../utils/timeline';
 import type {
   ArticleBlock,
   DisambiguationOption,
+  KeyFactRow,
   WikipediaArticle,
 } from '../utils/wikipediaParser';
 import { ArticleSectionsNav } from './ds/ArticleSectionsNav';
+import { ArticleSpine } from './ds/ArticleSpine';
+import { Colophon } from './ds/Colophon';
+import { ConflictCard } from './ds/ConflictCard';
 import { DepthJugControl } from './ds/DepthJugControl';
+import { DiffBlock } from './ds/DiffBlock';
+import { DuotoneFigure } from './ds/DuotoneFigure';
+import { EntityPeekPanel } from './ds/EntityPeekPanel';
+import { FolioLogoMark } from './ds/FolioLogoMark';
 import { Headline } from './ds/Headline';
+import { KeyFactsTable } from './ds/KeyFactsTable';
 import { PillButton } from './ds/PillButton';
+import {
+  readReaderPreferences,
+  ReaderControls,
+  ShortcutsSheet,
+  writeReaderPreferences,
+  type ReaderPreferences,
+} from './ds/ReaderControls';
 import { ReadingProgressBar } from './ds/ReadingProgressBar';
+import { ReceiptRail, type RailTabMode } from './ds/ReceiptRail';
+import type { OpenReceiptItem } from './ds/ReceiptStub';
 import { SearchBar } from './ds/SearchBar';
-import { SourceReceiptPanel } from './ds/SourceReceiptPanel';
-import { StickyNoteCard } from './ds/StickyNoteCard';
-import { StickyNotesDrawer } from './ds/StickyNotesDrawer';
+import { ThemeToggle } from './ds/ThemeToggle';
+import { TimelinePanel } from './ds/TimelinePanel';
 
 interface ArticlePageProps {
   searchTerm: string;
+  initialDepth?: DepthLevel;
   focusedNoteId?: string;
   onConsumeFocusedNote?: () => void;
   notes: readonly StickyNote[];
@@ -70,7 +110,8 @@ interface ArticlePageProps {
   onDeleteNote: (noteId: string) => void;
   onSearch: (nextTerm: string) => void;
   onBack: () => void;
-  onOpenNotebook: () => void;
+  onNavigate: (href: string) => void;
+  onOpenCommandPalette: () => void;
 }
 
 interface PendingPinSelection {
@@ -83,15 +124,11 @@ interface PendingPinSelection {
   top: number;
 }
 
-interface ActiveReceipt {
-  key: string;
-  sentenceText: string;
-  refIds: string[];
-}
-
-interface FailedRewriteAction {
-  kind: 'depth' | 'continue';
-  level: Exclude<DepthLevel, 'standard'>;
+interface HoveredCitationPreview {
+  text: string;
+  meta: string;
+  x: number;
+  y: number;
 }
 
 interface DisambiguationData {
@@ -104,9 +141,15 @@ type FetchStatus = 'loading' | 'success' | 'disambiguation' | 'not-found' | 'err
 
 const RATE_LIMIT_RETRY_DELAYS_SEC = [2, 4, 8] as const;
 
-function readLocalDepthCache(title: string, level: DepthLevel): CachedDepthEntry | null {
+function readLocalDepthCache(
+  title: string,
+  level: DepthLevel,
+  contentHash: string,
+): CachedDepthEntry | null {
   try {
-    const raw = window.localStorage.getItem(buildTitleDepthCacheKey(title, level));
+    const raw = window.localStorage.getItem(
+      buildTitleDepthCacheKey(title, level, contentHash),
+    );
     return parseCachedDepthEntry(raw);
   } catch {
     return null;
@@ -116,11 +159,12 @@ function readLocalDepthCache(title: string, level: DepthLevel): CachedDepthEntry
 function writeLocalDepthCache(
   title: string,
   level: DepthLevel,
+  contentHash: string,
   entry: CachedDepthEntry,
 ): void {
   try {
     window.localStorage.setItem(
-      buildTitleDepthCacheKey(title, level),
+      buildTitleDepthCacheKey(title, level, contentHash),
       JSON.stringify(entry),
     );
   } catch {
@@ -147,6 +191,7 @@ async function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 export function ArticlePage({
   searchTerm,
+  initialDepth,
   focusedNoteId = '',
   onConsumeFocusedNote,
   notes,
@@ -156,7 +201,8 @@ export function ArticlePage({
   onDeleteNote,
   onSearch,
   onBack,
-  onOpenNotebook,
+  onNavigate,
+  onOpenCommandPalette,
 }: ArticlePageProps) {
   const [draftQuery, setDraftQuery] = useState(searchTerm);
   const [article, setArticle] = useState<WikipediaArticle | null>(null);
@@ -164,39 +210,72 @@ export function ArticlePage({
   const [suggestedTitles, setSuggestedTitles] = useState<string[]>([]);
   const [displayedBlocks, setDisplayedBlocks] = useState<ArticleBlock[]>([]);
   const [isLoadingBody, setIsLoadingBody] = useState(false);
-  const [referencesById, setReferencesById] = useState<Record<string, ArticleReference>>({});
-  const [disagreements, setDisagreements] = useState<SourceDisagreement[]>([]);
-  const [activeReceipt, setActiveReceipt] = useState<ActiveReceipt | null>(null);
-  const [status, setStatus] = useState<FetchStatus>('loading');
-  const [reloadToken, setReloadToken] = useState(0);
 
+  const [referencesById, setReferencesById] = useState<Record<string, ArticleReference>>({});
+  const [verifiedConflicts, setVerifiedConflicts] = useState<SourceDisagreement[]>([]);
+  const [isCheckingDisagreements, setIsCheckingDisagreements] = useState(false);
+
+  // Structured data: Wikidata facts
+  const [wikidataFacts, setWikidataFacts] = useState<KeyFactRow[]>([]);
+  const [loadingFacts, setLoadingFacts] = useState(false);
+
+  // Right Rail state (open receipts + notes + mobile drawer)
+  const [railMode, setRailMode] = useState<RailTabMode>('receipts');
+  const [openReceipts, setOpenReceipts] = useState<OpenReceiptItem[]>([]);
+  const [litReceiptKey, setLitReceiptKey] = useState<string | null>(null);
+  const [isMobileRailOpen, setIsMobileRailOpen] = useState(false);
+  const [verificationByRefId, setVerificationByRefId] = useState<
+    Record<string, SourceVerificationResult | undefined>
+  >({});
+  const [verifyingRefIds, setVerifyingRefIds] = useState<Record<string, boolean>>({});
+  const [hoveredCitation, setHoveredCitation] = useState<HoveredCitationPreview | null>(null);
+
+  // Thread / EntityPeek state
+  const [entityStack, setEntityStack] = useState<string[]>([]);
+  const [activeEntityDimSentenceKey, setActiveEntityDimSentenceKey] = useState<string | null>(null);
+  const [lastHoveredEntity, setLastHoveredEntity] = useState<string | null>(null);
+
+  // Depth Jug state (full-article one-shot rewrite + ChangeLog diff)
   const [visualDepth, setVisualDepth] = useState<DepthLevel>('standard');
   const [committedDepth, setCommittedDepth] = useState<DepthLevel>('standard');
-  const [chunksCompleted, setChunksCompleted] = useState(0);
-  const [totalChunks, setTotalChunks] = useState(0);
+  const [rewrittenBlocks, setRewrittenBlocks] = useState<ArticleBlock[] | null>(null);
+  const [showingSourceWording, setShowingSourceWording] = useState(false);
   const [isRewriting, setIsRewriting] = useState(false);
   const [depthStatusMessage, setDepthStatusMessage] = useState<string | null>(null);
-  const [failedRewrite, setFailedRewrite] = useState<FailedRewriteAction | null>(null);
-
-  const [notesVisible, setNotesVisible] = useState(true);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isDesktopMargin, setIsDesktopMargin] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia
-      ? window.matchMedia('(min-width: 1100px)').matches
-      : true,
+  const [failedRewriteLevel, setFailedRewriteLevel] = useState<Exclude<DepthLevel, 'standard'> | null>(
+    null,
   );
+
+  // Scoped Ask inside article
+  const [scopedAskOpen, setScopedAskOpen] = useState(false);
+  const [scopedAskInput, setScopedAskInput] = useState('');
+  const [scopedAskLoading, setScopedAskLoading] = useState(false);
+  const [scopedAskResult, setScopedAskResult] = useState<ScopedAskResult | null>(null);
+  const [scopedAskError, setScopedAskError] = useState<string | null>(null);
+
+  // Reading craft: focus mode, preferences, shortcuts modal
+  const [focusMode, setFocusMode] = useState(false);
+  const [readerPrefs, setReaderPrefs] = useState<ReaderPreferences>(() =>
+    readReaderPreferences(),
+  );
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  // Sticky Notes pinning & highlights
   const [pendingPin, setPendingPin] = useState<PendingPinSelection | null>(null);
   const [highlightedNoteId, setHighlightedNoteId] = useState<string | null>(null);
   const [highlightedAnchorId, setHighlightedAnchorId] = useState<string | null>(null);
   const [autoFocusNoteId, setAutoFocusNoteId] = useState<string | null>(null);
-  const [marginNotePositions, setMarginNotePositions] = useState<Record<string, number>>({});
+
+  const [status, setStatus] = useState<FetchStatus>('loading');
+  const [reloadToken, setReloadToken] = useState(0);
 
   const isRewritingRef = useRef(false);
   const rewriteAbortRef = useRef<AbortController | null>(null);
+  const initialDepthAppliedRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const scopedAskInputRef = useRef<HTMLInputElement | null>(null);
   const articleLayoutRef = useRef<HTMLDivElement | null>(null);
   const articleBodyRef = useRef<HTMLDivElement | null>(null);
-  const noteCardElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const paragraphTextsByIndexRef = useRef<Map<number, string>>(new Map());
   const highlightTimerRef = useRef<number | null>(null);
 
@@ -204,39 +283,48 @@ export function ArticlePage({
     setDraftQuery(searchTerm);
   }, [searchTerm]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) {
-      return;
-    }
-    const mq = window.matchMedia('(min-width: 1100px)');
-    const sync = () => setIsDesktopMargin(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+  const handleChangePrefs = useCallback((next: ReaderPreferences) => {
+    setReaderPrefs(next);
+    writeReaderPreferences(next);
   }, []);
 
+  // Load article, receipts, figures, Wikidata facts, and run server disagreement verifier
   useEffect(() => {
     const trimmed = searchTerm.trim();
     rewriteAbortRef.current?.abort();
     rewriteAbortRef.current = null;
     isRewritingRef.current = false;
+    initialDepthAppliedRef.current = false;
+
     setIsRewriting(false);
     setDepthStatusMessage(null);
-    setFailedRewrite(null);
+    setFailedRewriteLevel(null);
     setVisualDepth('standard');
     setCommittedDepth('standard');
-    setChunksCompleted(0);
-    setTotalChunks(0);
-    setActiveReceipt(null);
-    setDisagreements([]);
+    setRewrittenBlocks(null);
+    setShowingSourceWording(false);
+
+    setOpenReceipts([]);
+    setLitReceiptKey(null);
+    setVerificationByRefId({});
+    setVerifyingRefIds({});
+    setVerifiedConflicts([]);
+    setIsCheckingDisagreements(false);
     setReferencesById({});
     setDisambiguation(null);
     setSuggestedTitles([]);
+    setWikidataFacts([]);
+    setLoadingFacts(false);
     setIsLoadingBody(false);
     setPendingPin(null);
-    setIsDrawerOpen(false);
+    setIsMobileRailOpen(false);
     setAutoFocusNoteId(null);
-    setNotesVisible(true);
+    setEntityStack([]);
+    setActiveEntityDimSentenceKey(null);
+    setScopedAskOpen(false);
+    setScopedAskResult(null);
+    setScopedAskError(null);
+    setScopedAskInput('');
 
     if (!trimmed) {
       setArticle(null);
@@ -256,9 +344,7 @@ export function ArticlePage({
       url: string,
     ): Promise<boolean> => {
       const options = await fetchWikipediaDisambiguationOptions(pageId, controller.signal);
-      if (controller.signal.aborted) {
-        return true;
-      }
+      if (controller.signal.aborted) return true;
       if (options.length > 0) {
         setArticle(null);
         setDisplayedBlocks([]);
@@ -271,14 +357,27 @@ export function ArticlePage({
     };
 
     const hydrateArticleBody = async (baseArticle: WikipediaArticle) => {
+      // Load Wikidata key facts in parallel if wikibase QID is known
+      if (baseArticle.wikidataId) {
+        setLoadingFacts(true);
+        fetchWikidataKeyFacts(baseArticle.wikidataId, controller.signal)
+          .then((rows) => {
+            if (!controller.signal.aborted) {
+              setWikidataFacts(rows);
+              setLoadingFacts(false);
+            }
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) setLoadingFacts(false);
+          });
+      }
+
       const receiptResult = await fetchWikipediaReceipts(
         baseArticle.pageId,
         controller.signal,
       ).catch(() => null);
 
-      if (controller.signal.aborted) {
-        return;
-      }
+      if (controller.signal.aborted) return;
 
       let resolvedArticle: WikipediaArticle = baseArticle;
       let resolvedRefs = receiptResult?.referencesById ?? {};
@@ -287,24 +386,24 @@ export function ArticlePage({
         resolvedArticle = {
           ...baseArticle,
           blocks: receiptResult.blocks,
+          figures:
+            receiptResult.figures && receiptResult.figures.length > 0
+              ? receiptResult.figures
+              : baseArticle.figures,
         };
       } else {
         const fallbackOutcome = await fetchWikipediaOutcome(
           baseArticle.title,
           controller.signal,
         );
-        if (controller.signal.aborted) {
-          return;
-        }
+        if (controller.signal.aborted) return;
         if (fallbackOutcome?.kind === 'disambiguation') {
           const handled = await handleDisambiguationOutcome(
             fallbackOutcome.pageId,
             fallbackOutcome.title,
             fallbackOutcome.url,
           );
-          if (handled) {
-            return;
-          }
+          if (handled) return;
         }
         if (fallbackOutcome?.kind === 'article') {
           resolvedArticle = fallbackOutcome.article;
@@ -312,24 +411,44 @@ export function ArticlePage({
         resolvedRefs = {};
       }
 
-      const detectedConflicts = extractSourceDisagreements(
+      setReferencesById(resolvedRefs);
+      setArticle(resolvedArticle);
+      setDisplayedBlocks(resolvedArticle.blocks);
+      setIsLoadingBody(false);
+
+      // Run high-recall candidate scan; ONLY verify via server LLM before showing ConflictCards
+      const candidates = extractSourceDisagreements(
         resolvedArticle.blocks,
         Object.values(resolvedRefs),
       );
 
-      setReferencesById(resolvedRefs);
-      setDisagreements(detectedConflicts);
-      setArticle(resolvedArticle);
-      setDisplayedBlocks(resolvedArticle.blocks);
-      setIsLoadingBody(false);
+      if (candidates.length > 0 && Object.keys(resolvedRefs).length > 0) {
+        setIsCheckingDisagreements(true);
+        requestArticleDisagreements({
+          pageId: resolvedArticle.pageId,
+          title: resolvedArticle.title,
+          blocks: resolvedArticle.blocks,
+          references: Object.values(resolvedRefs),
+          signal: controller.signal,
+        })
+          .then((res) => {
+            if (controller.signal.aborted) return;
+            // Strict §8.6 rule: never render unverified conflicts
+            const confirmed = res.conflicts.filter((c) => Boolean(c.verifiedByLlm));
+            setVerifiedConflicts(confirmed);
+            setIsCheckingDisagreements(false);
+          })
+          .catch(() => {
+            if (controller.signal.aborted) return;
+            setVerifiedConflicts([]);
+            setIsCheckingDisagreements(false);
+          });
+      }
     };
 
     const loadArticle = async () => {
-      // Stage 1: Fetch lightweight Wikipedia summary first (follows redirects automatically)
       const summaryOutcome = await fetchWikipediaSummaryOutcome(trimmed, controller.signal);
-      if (controller.signal.aborted) {
-        return;
-      }
+      if (controller.signal.aborted) return;
 
       if (summaryOutcome?.kind === 'disambiguation') {
         const handled = await handleDisambiguationOutcome(
@@ -337,9 +456,7 @@ export function ArticlePage({
           summaryOutcome.title,
           summaryOutcome.url,
         );
-        if (handled) {
-          return;
-        }
+        if (handled) return;
       }
 
       if (summaryOutcome?.kind === 'article') {
@@ -351,11 +468,8 @@ export function ArticlePage({
         return;
       }
 
-      // Stage 2: Query full MediaWiki API (follows redirects & detects disambiguation)
       const queryOutcome = await fetchWikipediaOutcome(trimmed, controller.signal);
-      if (controller.signal.aborted) {
-        return;
-      }
+      if (controller.signal.aborted) return;
 
       if (queryOutcome?.kind === 'disambiguation') {
         const handled = await handleDisambiguationOutcome(
@@ -363,28 +477,23 @@ export function ArticlePage({
           queryOutcome.title,
           queryOutcome.url,
         );
-        if (handled) {
-          return;
-        }
+        if (handled) return;
       }
 
       if (queryOutcome?.kind === 'article') {
-        const matchedArticle = queryOutcome.article;
-        setArticle(matchedArticle);
-        setDisplayedBlocks(matchedArticle.blocks.slice(0, 1));
+        const matched = queryOutcome.article;
+        setArticle(matched);
+        setDisplayedBlocks(matched.blocks.slice(0, 1));
         setIsLoadingBody(true);
         setStatus('success');
-        await hydrateArticleBody(matchedArticle);
+        await hydrateArticleBody(matched);
         return;
       }
 
-      // Not found: fetch 3 similar title suggestions cleanly
       const similar = await fetchWikipediaSimilarTitles(trimmed, 3, controller.signal).catch(
         () => [],
       );
-      if (controller.signal.aborted) {
-        return;
-      }
+      if (controller.signal.aborted) return;
       setArticle(null);
       setDisplayedBlocks([]);
       setSuggestedTitles(similar.slice(0, 3));
@@ -392,12 +501,8 @@ export function ArticlePage({
     };
 
     loadArticle().catch((err: unknown) => {
-      if (controller.signal.aborted) {
-        return;
-      }
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
+      if (controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setIsLoadingBody(false);
       setArticle(null);
       setDisplayedBlocks([]);
@@ -419,12 +524,8 @@ export function ArticlePage({
       try {
         return await run(controller.signal);
       } catch (err: unknown) {
-        if (controller.signal.aborted) {
-          throw err;
-        }
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          throw err;
-        }
+        if (controller.signal.aborted) throw err;
+        if (err instanceof DOMException && err.name === 'AbortError') throw err;
 
         const isRateLimit =
           err instanceof DepthRewriteApiError
@@ -443,268 +544,355 @@ export function ArticlePage({
           setDepthStatusMessage('Warming up, one moment…');
           continue;
         }
-
         throw err;
       }
     }
-
     throw new Error('Unable to adjust depth right now.');
   };
 
-  const handleSelectDepth = async (nextDepth: DepthLevel) => {
-    // Strictly ignore repeated clicks while a request is running or body is still hydrating
-    if (isRewritingRef.current || isLoadingBody || !article) {
-      return;
-    }
+  const handleSelectDepth = useCallback(
+    async (nextDepth: DepthLevel) => {
+      if (isRewritingRef.current || isLoadingBody || !article) {
+        return;
+      }
 
-    if (nextDepth === committedDepth && !failedRewrite) {
-      return;
-    }
+      if (nextDepth === committedDepth && !failedRewriteLevel) {
+        if (showingSourceWording) {
+          setShowingSourceWording(false);
+          if (rewrittenBlocks) {
+            setDisplayedBlocks(rewrittenBlocks);
+          }
+        }
+        return;
+      }
 
-    setFailedRewrite(null);
-    setDepthStatusMessage(null);
-    setActiveReceipt(null);
+      setFailedRewriteLevel(null);
+      setDepthStatusMessage(null);
+      setShowingSourceWording(false);
+      setLitReceiptKey(null);
 
-    // "Standard" restores original Wikipedia text immediately and never calls Gemini
-    if (nextDepth === 'standard') {
-      setVisualDepth('standard');
-      setCommittedDepth('standard');
-      setDisplayedBlocks(article.blocks);
-      setChunksCompleted(0);
-      setTotalChunks(0);
-      return;
-    }
+      // Update URL cleanly without triggering full reload
+      const nextUrl = buildArticleHref(article.title, {
+        depth: nextDepth === 'standard' ? undefined : nextDepth,
+      });
+      window.history.replaceState({ view: 'article' }, '', nextUrl);
 
-    const chunks = splitBlocksIntoWordChunks(article.blocks, 800);
-    if (chunks.length === 0) {
-      return;
-    }
+      // Standard restores original Wikipedia text immediately and never calls Gemini
+      if (nextDepth === 'standard') {
+        setVisualDepth('standard');
+        setCommittedDepth('standard');
+        setRewrittenBlocks(null);
+        setDisplayedBlocks(article.blocks);
+        return;
+      }
 
-    // Check persistent localStorage cache keyed by article title + level before any request
-    const cached = readLocalDepthCache(article.title, nextDepth);
-    if (cached) {
+      const contentHash = computeBlocksContentHash(article.blocks);
+      const cached = readLocalDepthCache(article.title, nextDepth, contentHash);
+      if (cached) {
+        setVisualDepth(nextDepth);
+        setCommittedDepth(nextDepth);
+        setRewrittenBlocks(cached.blocks);
+        setDisplayedBlocks(cached.blocks);
+        return;
+      }
+
+      // Single full-article server call with progressive NDJSON chunk updates
+      isRewritingRef.current = true;
+      setIsRewriting(true);
       setVisualDepth(nextDepth);
-      setCommittedDepth(nextDepth);
-      setDisplayedBlocks(cached.blocks);
-      setChunksCompleted(cached.chunksCompleted);
-      setTotalChunks(Math.max(cached.totalChunks, chunks.length));
-      return;
-    }
+      setDepthStatusMessage('Pouring full edition…');
 
-    // Lock depth control while request + any automatic retries are running
-    isRewritingRef.current = true;
-    setIsRewriting(true);
-    setVisualDepth(nextDepth);
-    setDepthStatusMessage('Adjusting depth…');
+      const controller = new AbortController();
+      rewriteAbortRef.current = controller;
 
-    const controller = new AbortController();
-    rewriteAbortRef.current = controller;
+      try {
+        const result = await executeWithRateLimitRetries(
+          (signal) =>
+            requestArticleDepthRewrite({
+              pageId: article.pageId,
+              title: article.title,
+              level: nextDepth,
+              blocks: article.blocks,
+              fullArticle: true,
+              onProgressChunk: (progressiveBlocks, chunkIdx, total) => {
+                if (controller.signal.aborted) return;
+                setDisplayedBlocks(progressiveBlocks);
+                setDepthStatusMessage(
+                  total > 1
+                    ? `Pouring section ${chunkIdx + 1} of ${total}…`
+                    : 'Pouring full edition…',
+                );
+              },
+              signal,
+            }),
+          controller,
+        );
 
-    try {
-      const result = await executeWithRateLimitRetries(
-        (signal) =>
-          requestArticleDepthRewrite({
-            pageId: article.pageId,
-            title: article.title,
-            level: nextDepth,
-            blocks: chunks[0],
-            chunkIndex: 0,
-            signal,
-          }),
-        controller,
-      );
+        if (controller.signal.aborted) return;
 
-      if (controller.signal.aborted) {
-        return;
+        const entry: CachedDepthEntry = {
+          blocks: result.blocks,
+          chunksCompleted: 1,
+          totalChunks: 1,
+        };
+        writeLocalDepthCache(article.title, nextDepth, contentHash, entry);
+
+        setRewrittenBlocks(entry.blocks);
+        setDisplayedBlocks(entry.blocks);
+        setCommittedDepth(nextDepth);
+        setDepthStatusMessage(null);
+        setFailedRewriteLevel(null);
+      } catch (err: unknown) {
+        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+
+        // Silent non-blocking fallback to source text
+        setVisualDepth(committedDepth);
+        setDisplayedBlocks(
+          committedDepth !== 'standard' && rewrittenBlocks
+            ? rewrittenBlocks
+            : article.blocks,
+        );
+        setDepthStatusMessage('Source text preserved — rewrite paused.');
+        setFailedRewriteLevel(nextDepth);
+      } finally {
+        if (rewriteAbortRef.current === controller) {
+          rewriteAbortRef.current = null;
+        }
+        isRewritingRef.current = false;
+        setIsRewriting(false);
       }
+    },
+    [
+      article,
+      committedDepth,
+      failedRewriteLevel,
+      isLoadingBody,
+      rewrittenBlocks,
+      showingSourceWording,
+    ],
+  );
 
-      const entry: CachedDepthEntry = {
-        blocks: result.blocks,
-        chunksCompleted: 1,
-        totalChunks: chunks.length,
-      };
-      writeLocalDepthCache(article.title, nextDepth, entry);
-
-      setDisplayedBlocks(entry.blocks);
-      setCommittedDepth(nextDepth);
-      setChunksCompleted(entry.chunksCompleted);
-      setTotalChunks(entry.totalChunks);
-      setDepthStatusMessage(null);
-      setFailedRewrite(null);
-    } catch (err: unknown) {
-      if (controller.signal.aborted) {
-        return;
-      }
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-
-      // Keep original / current text visible and show a calm retry pill
-      setVisualDepth(committedDepth);
-      setDepthStatusMessage('Warming up took a little longer — try again when ready.');
-      setFailedRewrite({ kind: 'depth', level: nextDepth });
-    } finally {
-      if (rewriteAbortRef.current === controller) {
-        rewriteAbortRef.current = null;
-      }
-      isRewritingRef.current = false;
-      setIsRewriting(false);
-    }
-  };
-
-  const handleContinueRewrite = async () => {
+  // Honor ?depth=simple / ?depth=expert deep links once article finishes hydrating
+  useEffect(() => {
     if (
-      isRewritingRef.current ||
-      isLoadingBody ||
-      !article ||
-      committedDepth === 'standard'
+      status === 'success' &&
+      article &&
+      !isLoadingBody &&
+      initialDepth &&
+      initialDepth !== 'standard' &&
+      !initialDepthAppliedRef.current
     ) {
+      initialDepthAppliedRef.current = true;
+      void handleSelectDepth(initialDepth);
+    }
+  }, [status, article, isLoadingBody, initialDepth, handleSelectDepth]);
+
+  const handleToggleSourceWording = useCallback(() => {
+    if (!article || committedDepth === 'standard' || !rewrittenBlocks) {
       return;
     }
+    setShowingSourceWording((prev) => {
+      const next = !prev;
+      setDisplayedBlocks(next ? article.blocks : rewrittenBlocks);
+      return next;
+    });
+  }, [article, committedDepth, rewrittenBlocks]);
 
-    const chunks = splitBlocksIntoWordChunks(article.blocks, 800);
-    if (chunksCompleted >= chunks.length) {
-      return;
+  // Compute transparent diff changelog when depth is simple or expert
+  const rewriteDiffs = useMemo(() => {
+    if (!article || committedDepth === 'standard' || !rewrittenBlocks) {
+      return [];
     }
+    return computeRewriteDiff(article.blocks, rewrittenBlocks);
+  }, [article, committedDepth, rewrittenBlocks]);
 
-    // Check cache before making a network request
-    const cached = readLocalDepthCache(article.title, committedDepth);
-    if (cached && cached.chunksCompleted > chunksCompleted) {
-      setDisplayedBlocks(cached.blocks);
-      setChunksCompleted(cached.chunksCompleted);
-      setTotalChunks(Math.max(cached.totalChunks, chunks.length));
-      setFailedRewrite(null);
-      setDepthStatusMessage(null);
-      return;
-    }
-
-    const activeLevel = committedDepth;
-    const nextChunkIndex = chunksCompleted;
-
-    isRewritingRef.current = true;
-    setIsRewriting(true);
-    setFailedRewrite(null);
-    setDepthStatusMessage('Adjusting next section…');
-
-    const controller = new AbortController();
-    rewriteAbortRef.current = controller;
-
-    try {
-      const result = await executeWithRateLimitRetries(
-        (signal) =>
-          requestArticleDepthRewrite({
-            pageId: article.pageId,
-            title: article.title,
-            level: activeLevel,
-            blocks: chunks[nextChunkIndex],
-            chunkIndex: nextChunkIndex,
-            signal,
-          }),
-        controller,
-      );
-
-      if (controller.signal.aborted) {
-        return;
-      }
-
-      const mergedBlocks = [...displayedBlocks, ...result.blocks];
-      const entry: CachedDepthEntry = {
-        blocks: mergedBlocks,
-        chunksCompleted: nextChunkIndex + 1,
-        totalChunks: chunks.length,
-      };
-      writeLocalDepthCache(article.title, activeLevel, entry);
-
-      setDisplayedBlocks(entry.blocks);
-      setChunksCompleted(entry.chunksCompleted);
-      setTotalChunks(entry.totalChunks);
-      setDepthStatusMessage(null);
-      setFailedRewrite(null);
-    } catch (err: unknown) {
-      if (controller.signal.aborted) {
-        return;
-      }
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-
-      setDepthStatusMessage('Warming up took a little longer — try again when ready.');
-      setFailedRewrite({ kind: 'continue', level: activeLevel });
-    } finally {
-      if (rewriteAbortRef.current === controller) {
-        rewriteAbortRef.current = null;
-      }
-      isRewritingRef.current = false;
-      setIsRewriting(false);
-    }
-  };
-
-  const handleRetryFailedRewrite = () => {
-    if (!failedRewrite || isRewritingRef.current) {
-      return;
-    }
-    const target = failedRewrite;
-    setFailedRewrite(null);
-    setDepthStatusMessage(null);
-    if (target.kind === 'continue') {
-      void handleContinueRewrite();
-    } else {
-      void handleSelectDepth(target.level);
-    }
-  };
-
-  const handleToggleReceipt = (
-    key: string,
-    sentenceText: string,
-    refIds: string[],
-  ) => {
-    setActiveReceipt((prev) =>
-      prev && prev.key === key ? null : { key, sentenceText, refIds },
-    );
-  };
-
-  const handleSearchSubmit = (nextValue: string) => {
-    const cleaned = nextValue.trim();
-    if (!cleaned) {
-      return;
-    }
-    onSearch(cleaned);
-  };
-
-  const activeReferences = activeReceipt
-    ? activeReceipt.refIds
-        .map((id) => referencesById[id])
-        .filter((ref): ref is ArticleReference => Boolean(ref))
-    : [];
-
-  const activeDisagreement = activeReceipt
-    ? findDisagreementForRefs(
-        activeReceipt.refIds,
-        disagreements,
-        activeReceipt.sentenceText,
-      )
-    : null;
-
-  const canContinue =
-    committedDepth !== 'standard' &&
-    totalChunks > 0 &&
-    chunksCompleted < totalChunks &&
-    !isLoadingBody;
-
+  // Extract structured sections, timeline, linked entities, and citation telemetry
   const sections = useMemo(
     () => groupArticleIntoSections(displayedBlocks),
     [displayedBlocks],
   );
 
-  const articleNotes = useMemo(() => {
-    if (!article) {
-      return [];
+  const timelineEvents = useMemo(
+    () => extractArticleTimeline(displayedBlocks),
+    [displayedBlocks],
+  );
+
+  const linkedEntities = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const block of displayedBlocks) {
+      if (block.type !== 'paragraph' || !block.sentences) continue;
+      for (const s of block.sentences) {
+        for (const ent of s.entities ?? []) {
+          counts.set(ent.title, (counts.get(ent.title) ?? 0) + 1);
+        }
+      }
     }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([title]) => title);
+  }, [displayedBlocks]);
+
+  const citationStats = useMemo(() => {
+    let totalSentences = 0;
+    let sourcedSentences = 0;
+    for (const block of displayedBlocks) {
+      if (block.type !== 'paragraph' || !block.sentences) continue;
+      for (const s of block.sentences) {
+        totalSentences += 1;
+        if (s.refIds.some((id) => Boolean(referencesById[id]))) {
+          sourcedSentences += 1;
+        }
+      }
+    }
+    return { totalSentences, sourcedSentences };
+  }, [displayedBlocks, referencesById]);
+
+  const orderedFootnoteRefs = useMemo(() => {
+    return Object.values(referencesById).sort((a, b) => {
+      const na = Number.parseInt(a.label, 10);
+      const nb = Number.parseInt(b.label, 10);
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+      return a.label.localeCompare(b.label);
+    });
+  }, [referencesById]);
+
+  // Compact header summary chips derived from Wikidata facts
+  const headerFacts = useMemo(() => {
+    const preferredIds = new Set(['P569', 'P570', 'P106', 'P27', 'P571', 'P17', 'P61', 'P101']);
+    return wikidataFacts.filter((f) => preferredIds.has(f.propertyId)).slice(0, 4);
+  }, [wikidataFacts]);
+
+  // Open or focus receipt stub in the right rail WITHOUT moving page scroll
+  const handleOpenReceipt = useCallback(
+    (key: string, sentenceText: string, refIds: string[], paragraphIndex = 0) => {
+      setOpenReceipts((prev) => {
+        const filtered = prev.filter((item) => item.key !== key);
+        const stub: OpenReceiptItem = {
+          key,
+          sentenceText,
+          refIds,
+          paragraphIndex,
+        };
+        return [stub, ...filtered].slice(0, 8);
+      });
+      setLitReceiptKey(key);
+      setRailMode('receipts');
+      if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+        setIsMobileRailOpen(true);
+      }
+    },
+    [],
+  );
+
+  const handleCloseReceipt = useCallback((key: string) => {
+    setOpenReceipts((prev) => prev.filter((item) => item.key !== key));
+    setLitReceiptKey((prev) => (prev === key ? null : prev));
+  }, []);
+
+  const handleCloseAllReceipts = useCallback(() => {
+    setOpenReceipts([]);
+    setLitReceiptKey(null);
+  }, []);
+
+  const handleFocusSentenceFromRail = useCallback((key: string) => {
+    setLitReceiptKey(key);
+    const el = document.querySelector(`[data-sentence-key="${CSS.escape(key)}"]`);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, []);
+
+  const handleVerifyRef = useCallback(
+    async (sentenceText: string, ref: ArticleReference) => {
+      if (verifyingRefIds[ref.id]) return;
+      setVerifyingRefIds((prev) => ({ ...prev, [ref.id]: true }));
+      try {
+        const result = await requestVerifyCitationClaim(sentenceText, ref);
+        setVerificationByRefId((prev) => ({ ...prev, [ref.id]: result }));
+      } catch (err: unknown) {
+        setVerificationByRefId((prev) => ({
+          ...prev,
+          [ref.id]: {
+            refId: ref.id,
+            verdict: 'unverified',
+            matchScore: 0,
+            quotedPassage: null,
+            rationale:
+              err instanceof Error
+                ? err.message
+                : 'Unable to fetch source URL for automatic passage matching.',
+            sourceUrl: ref.url,
+          },
+        }));
+      } finally {
+        setVerifyingRefIds((prev) => ({ ...prev, [ref.id]: false }));
+      }
+    },
+    [verifyingRefIds],
+  );
+
+  // EntityPeek stack management (5+ hops preserving scroll & receipts)
+  const handlePushEntity = useCallback((title: string, sentenceKey?: string) => {
+    const clean = title.trim();
+    if (!clean) return;
+    if (sentenceKey) {
+      setActiveEntityDimSentenceKey(sentenceKey);
+    }
+    setEntityStack((prev) => {
+      if (prev[prev.length - 1]?.toLowerCase() === clean.toLowerCase()) {
+        return prev;
+      }
+      return [...prev, clean];
+    });
+  }, []);
+
+  const handlePopEntity = useCallback(() => {
+    setEntityStack((prev) => {
+      if (prev.length <= 1) {
+        setActiveEntityDimSentenceKey(null);
+        return [];
+      }
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleCloseEntityPeek = useCallback(() => {
+    setEntityStack([]);
+    setActiveEntityDimSentenceKey(null);
+  }, []);
+
+  // Scoped Ask inside active article
+  const handleSubmitScopedAsk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = scopedAskInput.trim();
+    if (!q || !article || scopedAskLoading) return;
+    setScopedAskLoading(true);
+    setScopedAskError(null);
+    try {
+      const res = await requestScopedAsk({
+        question: q,
+        articleTitle: article.title,
+        blocks: article.blocks,
+        referencesById,
+      });
+      setScopedAskResult(res);
+    } catch (err: unknown) {
+      setScopedAskError(
+        err instanceof Error ? err.message : 'Unable to answer using this article right now.',
+      );
+    } finally {
+      setScopedAskLoading(false);
+    }
+  };
+
+  // Sticky Notes per article
+  const articleNotes = useMemo(() => {
+    if (!article) return [];
     const targetTitle = article.title.toLowerCase();
-    return notes.filter((note) => note.articleTitle.toLowerCase() === targetTitle);
+    return notes.filter((n) => n.articleTitle.toLowerCase() === targetTitle);
   }, [notes, article]);
 
-  // Keep a lookup map from paragraphIndex -> plain text for selection anchoring
   paragraphTextsByIndexRef.current.clear();
   {
     let pCounter = 0;
@@ -716,25 +904,18 @@ export function ArticlePage({
     }
   }
 
-  const flashHighlight = useCallback(
-    (kind: 'note' | 'anchor' | 'both', id: string) => {
-      if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current);
-      }
-      if (kind === 'note' || kind === 'both') {
-        setHighlightedNoteId(id);
-      }
-      if (kind === 'anchor' || kind === 'both') {
-        setHighlightedAnchorId(id);
-      }
-      highlightTimerRef.current = window.setTimeout(() => {
-        setHighlightedNoteId(null);
-        setHighlightedAnchorId(null);
-        highlightTimerRef.current = null;
-      }, 2200);
-    },
-    [],
-  );
+  const flashHighlight = useCallback((kind: 'note' | 'anchor' | 'both', id: string) => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    if (kind === 'note' || kind === 'both') setHighlightedNoteId(id);
+    if (kind === 'anchor' || kind === 'both') setHighlightedAnchorId(id);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedNoteId(null);
+      setHighlightedAnchorId(null);
+      highlightTimerRef.current = null;
+    }, 2200);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -746,39 +927,49 @@ export function ArticlePage({
 
   const handleSelectSection = (sectionId: string) => {
     const target = document.getElementById(sectionId);
-    if (!target) {
-      return;
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleJumpToParagraph = (paragraphIndex: number) => {
+    const target = articleLayoutRef.current?.querySelector(
+      `[data-note-paragraph-index="${paragraphIndex}"]`,
+    );
+    if (target instanceof HTMLElement) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
+  const handleJumpToFirstConflict = () => {
+    const target = document.getElementById('conflict-0');
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   };
 
   const handleClickUnderline = useCallback(
     (noteId: string) => {
-      setNotesVisible(true);
-      if (isDesktopMargin) {
-        const noteEl = articleLayoutRef.current?.querySelector(
-          `[data-sticky-note-id="${noteId}"]`,
-        );
+      setRailMode('notes');
+      if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+        setIsMobileRailOpen(true);
+      }
+      flashHighlight('note', noteId);
+      window.setTimeout(() => {
+        const noteEl = document.querySelector(`[data-sticky-note-id="${noteId}"]`);
         if (noteEl instanceof HTMLElement) {
           noteEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
-      } else {
-        setIsDrawerOpen(true);
-      }
-      flashHighlight('note', noteId);
+      }, 60);
     },
-    [isDesktopMargin, flashHighlight],
+    [flashHighlight],
   );
 
   const handleClickNoteCard = useCallback(
     (noteId: string) => {
       const container = articleLayoutRef.current;
-      if (!container) {
-        return;
-      }
-      const markEl = container.querySelector(
-        `[data-note-underline-id="${noteId}"]`,
-      );
+      if (!container) return;
+      const markEl = container.querySelector(`[data-note-underline-id="${noteId}"]`);
       const targetNote = articleNotes.find((n) => n.id === noteId);
       const fallbackEl = targetNote
         ? container.querySelector(
@@ -794,103 +985,17 @@ export function ArticlePage({
     [articleNotes, flashHighlight],
   );
 
-  const recomputeMarginNotePositions = useCallback(() => {
-    const layoutEl = articleLayoutRef.current;
-    if (!layoutEl || !notesVisible || articleNotes.length === 0) {
-      return;
-    }
-
-    const layoutRect = layoutEl.getBoundingClientRect();
-    const inputs = articleNotes.map((note) => {
-      const markEl = layoutEl.querySelector(
-        `[data-note-underline-id="${note.id}"]`,
-      );
-      const paraEl = layoutEl.querySelector(
-        `[data-note-paragraph-index="${note.paragraphIndex}"]`,
-      );
-      const anchorEl = markEl ?? paraEl;
-      const targetTop = anchorEl
-        ? Math.max(0, anchorEl.getBoundingClientRect().top - layoutRect.top)
-        : 0;
-      const cardEl = noteCardElsRef.current.get(note.id);
-      const height = cardEl ? cardEl.offsetHeight : 168;
-
-      return { id: note.id, targetTop, height };
-    });
-
-    const nextPositions = computeNonOverlappingNotePositions(inputs, 14);
-    setMarginNotePositions((prev) => {
-      const prevKeys = Object.keys(prev);
-      const nextKeys = Object.keys(nextPositions);
-      if (
-        prevKeys.length === nextKeys.length &&
-        nextKeys.every((k) => prev[k] === nextPositions[k])
-      ) {
-        return prev;
-      }
-      return nextPositions;
-    });
-  }, [articleNotes, notesVisible]);
-
-  useLayoutEffect(() => {
-    if (!isDesktopMargin || status !== 'success') {
-      return;
-    }
-    recomputeMarginNotePositions();
-  }, [
-    isDesktopMargin,
-    status,
-    displayedBlocks,
-    articleNotes,
-    notesVisible,
-    isLoadingBody,
-    recomputeMarginNotePositions,
-  ]);
-
-  useEffect(() => {
-    if (!isDesktopMargin || status !== 'success' || !notesVisible) {
-      return;
-    }
-
-    const handleResize = () => recomputeMarginNotePositions();
-    window.addEventListener('resize', handleResize);
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(() => recomputeMarginNotePositions());
-      if (articleLayoutRef.current) {
-        observer.observe(articleLayoutRef.current);
-      }
-      for (const el of noteCardElsRef.current.values()) {
-        observer.observe(el);
-      }
-    }
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      observer?.disconnect();
-    };
-  }, [isDesktopMargin, status, notesVisible, articleNotes, recomputeMarginNotePositions]);
-
   // Jump cleanly to focused note when navigated from Notebook ("Go to spot")
   useEffect(() => {
-    if (!focusedNoteId || status !== 'success' || isLoadingBody) {
-      return;
-    }
+    if (!focusedNoteId || status !== 'success' || isLoadingBody) return;
     const container = articleLayoutRef.current;
-    if (!container) {
-      return;
-    }
+    if (!container) return;
     const targetNote = articleNotes.find((n) => n.id === focusedNoteId);
-    if (!targetNote) {
-      return;
-    }
+    if (!targetNote) return;
 
-    setNotesVisible(true);
+    setRailMode('notes');
     const timer = window.setTimeout(() => {
-      const markEl = container.querySelector(
-        `[data-note-underline-id="${focusedNoteId}"]`,
-      );
+      const markEl = container.querySelector(`[data-note-underline-id="${focusedNoteId}"]`);
       const paraEl = container.querySelector(
         `[data-note-paragraph-index="${targetNote.paragraphIndex}"]`,
       );
@@ -912,7 +1017,7 @@ export function ArticlePage({
     onConsumeFocusedNote,
   ]);
 
-  // Selection detection inside the article body for showing the floating "Pin a note" pill
+  // Selection detection inside the article body for showing floating "Pin a note" pill
   useEffect(() => {
     if (status !== 'success' || !article) {
       setPendingPin(null);
@@ -943,7 +1048,7 @@ export function ArticlePage({
         return;
       }
 
-      if (startEl.closest('[data-sticky-note-id], button, input, textarea')) {
+      if (startEl.closest('[data-sticky-note-id], [data-conflict-card], input, textarea')) {
         setPendingPin(null);
         return;
       }
@@ -1058,10 +1163,149 @@ export function ArticlePage({
     };
   }, [status, article, displayedBlocks]);
 
-  const handlePinSelectedNote = () => {
-    if (!pendingPin || !article) {
-      return;
+  // Global Article keyboard shortcuts (/, F, D, E, Esc, ?)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        onOpenCommandPalette();
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (event.key === '/') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setFocusMode((v) => !v);
+      } else if (event.key === '?' || (event.shiftKey && (event.key === '/' || event.code === 'Slash'))) {
+        event.preventDefault();
+        setShortcutsOpen((v) => !v);
+      } else if (event.key.toLowerCase() === 'd' && status === 'success' && !isRewritingRef.current) {
+        event.preventDefault();
+        const order: DepthLevel[] = ['simple', 'standard', 'expert'];
+        const curIdx = order.indexOf(committedDepth);
+        const nextLevel = order[(curIdx + 1) % order.length];
+        void handleSelectDepth(nextLevel);
+      } else if (event.key.toLowerCase() === 'e' && lastHoveredEntity) {
+        event.preventDefault();
+        handlePushEntity(lastHoveredEntity);
+      } else if (event.key === 'Escape') {
+        if (entityStack.length > 0) return; // handled by EntityPeekPanel
+        if (shortcutsOpen) return;
+        if (openReceipts.length > 0) {
+          event.preventDefault();
+          const top = openReceipts[0];
+          if (top) handleCloseReceipt(top.key);
+        } else if (focusMode) {
+          setFocusMode(false);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    committedDepth,
+    entityStack.length,
+    focusMode,
+    handleCloseReceipt,
+    handlePushEntity,
+    handleSelectDepth,
+    lastHoveredEntity,
+    onOpenCommandPalette,
+    openReceipts,
+    shortcutsOpen,
+    status,
+  ]);
+
+  // Dynamic Article + BreadcrumbList JSON-LD, document title, OG tags & canonical URL
+  useEffect(() => {
+    if (status !== 'success' || !article) return;
+
+    const prevTitle = document.title;
+    document.title = `${article.title} — Folio`;
+
+    const canonicalHref = `${window.location.origin}${buildArticleHref(article.title)}`;
+    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
     }
+    canonical.href = canonicalHref;
+
+    // Set per-article generated share card OG image
+    const ogImgUrl = `${window.location.origin}/api/og/${encodeURIComponent(
+      article.title.replace(/\s+/g, '_'),
+    )}.svg?sourced=${citationStats.sourcedSentences}&total=${citationStats.totalSentences}`;
+    const ogMeta = document.querySelector('meta[property="og:image"]');
+    if (ogMeta) ogMeta.setAttribute('content', ogImgUrl);
+
+    const ldData = [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: article.title,
+        description: article.description || `Folio edition of ${article.title} with sentence-level receipts.`,
+        url: canonicalHref,
+        image: article.leadImage?.src || ogImgUrl,
+        publisher: {
+          '@type': 'Organization',
+          name: 'Folio',
+        },
+        citation: orderedFootnoteRefs.slice(0, 12).map((r) => r.url || r.text),
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Home',
+            item: window.location.origin,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: article.title,
+            item: canonicalHref,
+          },
+        ],
+      },
+    ];
+
+    const scriptEl = document.createElement('script');
+    scriptEl.type = 'application/ld+json';
+    scriptEl.id = 'folio-article-jsonld';
+    scriptEl.textContent = JSON.stringify(ldData);
+    document.getElementById('folio-article-jsonld')?.remove();
+    document.head.appendChild(scriptEl);
+
+    return () => {
+      document.title = prevTitle;
+      document.getElementById('folio-article-jsonld')?.remove();
+    };
+  }, [
+    status,
+    article,
+    citationStats.sourcedSentences,
+    citationStats.totalSentences,
+    orderedFootnoteRefs,
+  ]);
+
+  const handlePinSelectedNote = () => {
+    if (!pendingPin || !article) return;
 
     const created = onCreateNote({
       articleTitle: article.title,
@@ -1076,47 +1320,89 @@ export function ArticlePage({
 
     setPendingPin(null);
     window.getSelection()?.removeAllRanges();
-    setNotesVisible(true);
+    setRailMode('notes');
     setAutoFocusNoteId(created.id);
     flashHighlight('both', created.id);
 
-    if (!isDesktopMargin) {
-      setIsDrawerOpen(true);
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+      setIsMobileRailOpen(true);
     }
   };
 
-  const handleToggleNotesPill = () => {
-    if (isDesktopMargin) {
-      setNotesVisible((prev) => !prev);
-    } else {
-      setIsDrawerOpen((prev) => !prev);
-    }
-  };
-
-  const renderHighlightedSegmentText = (
+  const renderTextWithHighlightsAndEntities = (
     text: string,
     startOffset: number,
     paragraphRanges: ReturnType<typeof resolveParagraphHighlightRanges>,
+    entities: readonly InlineEntityMention[] | undefined,
+    sentenceStart: number,
+    sentenceKey: string,
     keyBase: string,
   ) => {
-    if (paragraphRanges.length === 0) {
-      return text;
-    }
+    // First split sticky note ranges inside this sentence
+    const segments =
+      paragraphRanges.length > 0
+        ? splitSentenceWithNoteHighlights(text, startOffset, paragraphRanges)
+        : [{ text, noteId: null }];
 
-    const segments = splitSentenceWithNoteHighlights(
-      text,
-      startOffset,
-      paragraphRanges,
-    );
+    const renderEntitiesInsidePlainChunk = (chunkText: string, chunkLocalOffset: number) => {
+      if (!entities || entities.length === 0) {
+        return chunkText;
+      }
 
-    if (segments.length === 1 && !segments[0].noteId) {
-      return text;
-    }
+      const chunkStartInSentence = chunkLocalOffset;
+      const chunkEndInSentence = chunkStartInSentence + chunkText.length;
+
+      const overlapping = entities.filter(
+        (ent) => ent.startOffset >= chunkStartInSentence && ent.endOffset <= chunkEndInSentence,
+      );
+      if (overlapping.length === 0) {
+        return chunkText;
+      }
+
+      const parts: React.ReactNode[] = [];
+      let cursor = 0;
+      for (const ent of overlapping) {
+        const relStart = ent.startOffset - chunkStartInSentence;
+        const relEnd = ent.endOffset - chunkStartInSentence;
+        if (relStart < cursor || relEnd > chunkText.length) continue;
+        if (relStart > cursor) {
+          parts.push(chunkText.slice(cursor, relStart));
+        }
+        const mentionText = chunkText.slice(relStart, relEnd);
+        parts.push(
+          <button
+            key={`${keyBase}-ent-${relStart}`}
+            type="button"
+            data-entity-chip="true"
+            onClick={() => handlePushEntity(ent.title, sentenceKey)}
+            onMouseEnter={() => setLastHoveredEntity(ent.title)}
+            className="inline border-b-[1.5px] border-[var(--orange)]/80 bg-[var(--orange-soft)]/30 px-[1px] rounded-[2px] text-inherit font-inherit leading-inherit transition-colors hover:bg-[var(--orange-soft)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+          >
+            {mentionText}
+          </button>,
+        );
+        cursor = relEnd;
+      }
+      if (cursor < chunkText.length) {
+        parts.push(chunkText.slice(cursor));
+      }
+      return parts;
+    };
+
+    let runningOffsetInSentence = startOffset - sentenceStart;
 
     return segments.map((seg, segIdx) => {
+      const segLocalOffset = Math.max(0, runningOffsetInSentence);
+      runningOffsetInSentence += seg.text.length;
+
       if (!seg.noteId) {
-        return <span key={`${keyBase}-txt-${segIdx}`}>{seg.text}</span>;
+        return (
+          <span key={`${keyBase}-txt-${segIdx}`}>
+            {renderEntitiesInsidePlainChunk(seg.text, segLocalOffset)}
+          </span>
+        );
       }
+
       const noteId = seg.noteId;
       const isAnchorHighlighted = highlightedAnchorId === noteId;
       return (
@@ -1136,10 +1422,10 @@ export function ArticlePage({
               handleClickUnderline(noteId);
             }
           }}
-          className={`inline text-inherit underline decoration-[#F4A04A]/90 decoration-[2.5px] underline-offset-[4px] rounded-[2px] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#111111] ${
+          className={`inline text-inherit underline decoration-[var(--orange)] decoration-[2.5px] underline-offset-[4px] rounded-[2px] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
             isAnchorHighlighted
-              ? 'bg-[#F4A04A]/32'
-              : 'bg-[#F4A04A]/14 hover:bg-[#F4A04A]/24'
+              ? 'bg-[var(--orange-soft)]'
+              : 'bg-[var(--orange-soft)]/50 hover:bg-[var(--orange-soft)]'
           }`}
         >
           {seg.text}
@@ -1161,10 +1447,13 @@ export function ArticlePage({
     );
 
     if (!block.sentences || block.sentences.length === 0) {
-      return renderHighlightedSegmentText(
+      return renderTextWithHighlightsAndEntities(
         block.text,
         0,
         paragraphRanges,
+        undefined,
+        0,
+        `${keyPrefix}-plain`,
         keyPrefix,
       );
     }
@@ -1172,62 +1461,86 @@ export function ArticlePage({
     let charCursor = 0;
 
     return block.sentences.map((sentence, sIdx) => {
-      const spaceOffset = charCursor;
+      const leadingSpaceStart = charCursor;
       const leadingSpace =
-        sIdx > 0
-          ? renderHighlightedSegmentText(' ', spaceOffset, paragraphRanges, `${keyPrefix}-sp-${sIdx}`)
-          : null;
-      if (sIdx > 0) {
-        charCursor += 1;
-      }
+        sIdx > 0 ? (
+          <span key={`${keyPrefix}-sp-${sIdx}`}>
+            {renderTextWithHighlightsAndEntities(
+              ' ',
+              leadingSpaceStart,
+              paragraphRanges,
+              undefined,
+              leadingSpaceStart,
+              `${keyPrefix}-${sIdx}`,
+              `${keyPrefix}-sp-${sIdx}`,
+            )}
+          </span>
+        ) : null;
+      if (sIdx > 0) charCursor += 1;
 
       const sentenceStart = charCursor;
       charCursor += sentence.text.length;
 
-      const validRefIds = sentence.refIds.filter((id) =>
-        Boolean(referencesById[id]),
-      );
+      const validRefIds = sentence.refIds.filter((id) => Boolean(referencesById[id]));
       const receiptKey = `${keyPrefix}-${sIdx}`;
-      const isActive = activeReceipt?.key === receiptKey;
+      const isLit = litReceiptKey === receiptKey;
+      const isDimmedByPeek =
+        Boolean(entityStack.length > 0 && activeEntityDimSentenceKey) &&
+        activeEntityDimSentenceKey !== receiptKey;
+
+      const labels = validRefIds
+        .map((id) => referencesById[id]?.label || id)
+        .filter(Boolean);
+      const firstRef = validRefIds[0] ? referencesById[validRefIds[0]] : null;
 
       return (
-        <span key={receiptKey}>
+        <span
+          key={receiptKey}
+          data-sentence-key={receiptKey}
+          data-lit={isLit ? 'true' : undefined}
+          className={`transition-opacity duration-200 ${isDimmedByPeek ? 'opacity-45' : 'opacity-100'}`}
+        >
           {leadingSpace}
-          <span
-            className={
-              isActive
-                ? 'rounded-[3px] bg-[#F4A04A]/20 px-[2px] -mx-[2px] transition-colors'
-                : undefined
-            }
-          >
-            {renderHighlightedSegmentText(
+          <span className={isLit ? 'ds-sentence-lit transition-colors' : undefined}>
+            {renderTextWithHighlightsAndEntities(
               sentence.text,
               sentenceStart,
               paragraphRanges,
+              sentence.entities,
+              sentenceStart,
+              receiptKey,
               receiptKey,
             )}
           </span>
+
           {validRefIds.length > 0 && (
             <button
               type="button"
-              data-receipt-dot="true"
-              aria-label={`Source receipt for sentence ${sIdx + 1}`}
-              aria-expanded={isActive}
-              onClick={() =>
-                handleToggleReceipt(
-                  receiptKey,
-                  sentence.text,
-                  validRefIds,
-                )
-              }
-              className="inline-flex items-center justify-center align-middle ml-[3px] mr-[2px] p-[5px] -m-[5px] rounded-full cursor-pointer transition-transform duration-150 hover:scale-150 focus-visible:outline-2 focus-visible:outline-[#111111]"
+              data-receipt-btn="true"
+              aria-label={`Show source ${labels.join(', ')} for this sentence`}
+              aria-expanded={isLit}
+              onClick={() => handleOpenReceipt(receiptKey, sentence.text, validRefIds)}
+              onMouseEnter={(e) => {
+                if (typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches && firstRef) {
+                  const meta = inferReferenceMetadata(firstRef);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setHoveredCitation({
+                    text: firstRef.text.slice(0, 110) + (firstRef.text.length > 110 ? '…' : ''),
+                    meta: `${meta.tierLabel}${meta.domain ? ` · ${meta.domain}` : ''}`,
+                    x: Math.min(Math.max(rect.left, 140), window.innerWidth - 150),
+                    y: rect.top - 10,
+                  });
+                }
+              }}
+              onMouseLeave={() => setHoveredCitation(null)}
+              className={`no-print inline-flex items-center justify-center align-super ml-[2px] mr-[2px] rounded px-1 py-[1px] ds-mono text-[10px] font-bold leading-none transition-transform duration-150 hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
+                isLit
+                  ? 'border border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
+                  : 'border border-[var(--rule)] bg-[var(--cream-2)] text-[var(--orange)] hover:border-[var(--ink)] hover:bg-[var(--cream-3)]'
+              }`}
             >
-              <span
-                aria-hidden="true"
-                className={`block h-[6px] w-[6px] rounded-full bg-[#F4A04A] transition-transform duration-150 ${
-                  isActive ? 'scale-125 ring-[1.5px] ring-[#111111]' : ''
-                }`}
-              />
+              [{labels[0]}
+              {labels.length > 1 ? `+${labels.length - 1}` : ''}]
             </button>
           )}
         </span>
@@ -1235,99 +1548,204 @@ export function ArticlePage({
     });
   };
 
+  // Match paragraph-to-confirmed-conflict so ConflictCards appear inline right after the contested sentence's paragraph
+  const conflictByParagraphText = useMemo(() => {
+    const map = new Map<string, Array<{ conflict: SourceDisagreement; index: number }>>();
+    verifiedConflicts.forEach((conflict, index) => {
+      const target = (conflict.targetSentence || '').replace(/\s+/g, ' ').trim();
+      const key = target.toLowerCase().slice(0, 80);
+      const list = map.get(key) ?? [];
+      list.push({ conflict, index });
+      map.set(key, list);
+    });
+    return map;
+  }, [verifiedConflicts]);
+
+  const inlineFigures = article?.figures ?? [];
+
   return (
-    <div className="min-h-screen bg-[#EFE4D0] text-[#111111]">
+    <div
+      className="min-h-screen flex flex-col bg-[var(--cream)] text-[var(--ink)]"
+      data-reader-font={readerPrefs.font}
+      data-reader-size={readerPrefs.size}
+      data-reader-leading={readerPrefs.leading}
+    >
       {status === 'success' && article && (
         <ReadingProgressBar
           contentKey={`${article.pageId}-${committedDepth}-${displayedBlocks.length}-${isLoadingBody}`}
         />
       )}
 
-      <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 pt-7 pb-4 sm:flex-nowrap sm:px-10 sm:pt-9">
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          <PillButton onClick={onBack}>
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-            <span>Back</span>
-          </PillButton>
-
-          {status === 'success' && article && articleNotes.length > 0 && (
-            <PillButton
-              onClick={handleToggleNotesPill}
-              aria-pressed={isDesktopMargin ? notesVisible : isDrawerOpen}
+      {/* Masthead (hidden in Focus mode) */}
+      {!focusMode ? (
+        <header className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-3 px-5 pt-6 pb-4 sm:px-8 sm:pt-8 border-b border-[var(--rule-2)]">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                onBack();
+              }}
+              className="mr-1 inline-flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
             >
-              <span>Notes ({articleNotes.length})</span>
-            </PillButton>
-          )}
+              <FolioLogoMark size={22} />
+              <span className="ds-headline-sm text-[22px] leading-none">Folio</span>
+            </a>
 
-          <PillButton onClick={onOpenNotebook}>
-            <span>Notebook</span>
+            <PillButton onClick={onBack} className="min-h-[38px] px-3.5 text-[12px]">
+              <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+              <span className="hidden sm:inline">Home</span>
+            </PillButton>
+
+            <PillButton
+              onClick={() => onNavigate('/notebook')}
+              className="min-h-[38px] px-3.5 text-[12px]"
+            >
+              <span>Notebook</span>
+              {notes.length > 0 && (
+                <span className="ds-mono text-[10.5px] text-[var(--orange)]">
+                  ({notes.length})
+                </span>
+              )}
+            </PillButton>
+          </div>
+
+          <div className="flex flex-1 items-center justify-end gap-2 sm:gap-2.5">
+            <SearchBar
+              inputRef={searchInputRef}
+              value={draftQuery}
+              onChange={setDraftQuery}
+              onSubmit={(next) => next.trim() && onSearch(next.trim())}
+              placeholder="Search articles… (/)"
+              className="w-full max-w-[260px] md:max-w-[300px]"
+            />
+
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              aria-label="Open command palette"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] bg-[var(--cream-2)] px-3 py-1.5 ds-mono text-[11px] font-bold text-[var(--ink)] shadow-[0_3px_0_var(--orange)] hover:bg-[var(--cream-3)] cursor-pointer"
+            >
+              <span>⌘K</span>
+            </button>
+
+            <ReaderControls
+              prefs={readerPrefs}
+              onChangePrefs={handleChangePrefs}
+              focusMode={focusMode}
+              onToggleFocus={() => setFocusMode((v) => !v)}
+              onPrint={() => window.print()}
+              onOpenShortcuts={() => setShortcutsOpen(true)}
+            />
+
+            <ThemeToggle compact className="hidden sm:inline-flex" />
+          </div>
+        </header>
+      ) : (
+        <div className="no-print fixed top-4 right-4 z-40">
+          <PillButton onClick={() => setFocusMode(false)} className="min-h-[36px] px-3.5 text-[12px]">
+            <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Exit Focus (F)</span>
           </PillButton>
         </div>
-
-        <SearchBar
-          inputRef={searchInputRef}
-          value={draftQuery}
-          onChange={setDraftQuery}
-          onSubmit={handleSearchSubmit}
-          placeholder="Search Wikipedia..."
-          className="w-full sm:w-64 md:w-72"
-        />
-      </header>
-
-      {status === 'success' && article && (
-        <DepthJugControl
-          depth={visualDepth}
-          onSelectDepth={handleSelectDepth}
-          isRewriting={isRewriting}
-          disabled={isRewriting || isLoadingBody}
-          statusMessage={isLoadingBody ? null : depthStatusMessage}
-          showRetry={Boolean(failedRewrite)}
-          onRetry={handleRetryFailedRewrite}
-        />
       )}
 
-      <main className="mx-auto w-full px-7 pt-6 pb-24 sm:px-12 sm:pt-8 lg:pt-14 sm:pb-32">
-        <div ref={articleLayoutRef} className="relative mx-auto max-w-[62ch]">
+      {/* Tablet / Mobile compact utility ribbon (< lg for Depth, < xl for Receipts & Notes) */}
+      {status === 'success' && article && !focusMode && (
+        <div className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-3 px-5 pt-4 lg:px-8 xl:hidden">
+          <div className="lg:hidden">
+            <DepthJugControl
+              variant="inline"
+              depth={visualDepth}
+              onSelectDepth={handleSelectDepth}
+              isRewriting={isRewriting}
+              disabled={isRewriting || isLoadingBody}
+              statusMessage={isLoadingBody ? null : depthStatusMessage}
+              showRetry={Boolean(failedRewriteLevel)}
+              onRetry={() => failedRewriteLevel && void handleSelectDepth(failedRewriteLevel)}
+              showingSourceWording={showingSourceWording}
+              onToggleSourceWording={handleToggleSourceWording}
+              diffCount={rewriteDiffs.length}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setRailMode('receipts');
+                setIsMobileRailOpen(true);
+              }}
+              className="ds-pill-button min-h-[36px] px-3.5 py-1 text-[12px]"
+            >
+              <FileText className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" />
+              <span>Receipts ({openReceipts.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRailMode('sources');
+                setIsMobileRailOpen(true);
+              }}
+              className="ds-pill-button min-h-[36px] px-3.5 py-1 text-[12px]"
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sources ({orderedFootnoteRefs.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRailMode('notes');
+                setIsMobileRailOpen(true);
+              }}
+              className="ds-pill-button min-h-[36px] px-3.5 py-1 text-[12px]"
+            >
+              <NoteIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Notes ({articleNotes.length})</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Three-Column Editorial Spread */}
+      <main className="mx-auto w-full max-w-[1380px] flex-1 px-5 pt-6 pb-20 sm:px-8 sm:pt-10">
         {status === 'loading' && (
           <div
             role="status"
             aria-live="polite"
             aria-label="Loading article"
-            className="mx-auto flex flex-col items-center py-8"
+            className="mx-auto flex max-w-[66ch] flex-col items-center py-8"
           >
             <span className="sr-only">Loading article for {searchTerm}</span>
             <div
               data-skeleton-headline="true"
-              className="mb-10 h-14 w-3/4 rounded-lg bg-[#D9CBB0] animate-pulse sm:h-16"
+              className="mb-8 h-14 w-3/4 rounded-lg bg-[var(--tan)] animate-pulse sm:h-16"
             />
-            <div className="mb-10 h-[2px] w-14 bg-[#111111]/15" />
+            <div className="mb-10 h-[2px] w-14 bg-[var(--rule)]" />
             <div className="w-full space-y-4">
-              <div data-skeleton-line="true" className="h-4 w-full rounded bg-[#D9CBB0] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-11/12 rounded bg-[#D9CBB0] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-5/6 rounded bg-[#D9CBB0] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-full rounded bg-[#D9CBB0] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-3/4 rounded bg-[#D9CBB0] animate-pulse" />
+              <div data-skeleton-line="true" className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
+              <div data-skeleton-line="true" className="h-4 w-11/12 rounded bg-[var(--tan)] animate-pulse" />
+              <div data-skeleton-line="true" className="h-4 w-5/6 rounded bg-[var(--tan)] animate-pulse" />
+              <div data-skeleton-line="true" className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
+              <div data-skeleton-line="true" className="h-4 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
             </div>
           </div>
         )}
 
         {status === 'not-found' && (
-          <section className="py-12 text-center">
+          <section className="mx-auto max-w-2xl py-12 text-center">
             <Headline className="mb-6 text-center text-balance">
               We couldn&rsquo;t find that.
             </Headline>
 
             {suggestedTitles.length > 0 && (
               <div className="mb-8 flex flex-col items-center gap-3">
-                <p className="ds-label text-[#111111]/65">
-                  Did you mean
-                </p>
+                <p className="ds-label text-[var(--ink-2)]">Did you mean</p>
                 <div className="flex flex-wrap justify-center gap-3">
                   {suggestedTitles.map((title) => (
-                    <PillButton
-                      key={title}
-                      onClick={() => onSearch(title)}
-                    >
+                    <PillButton key={title} onClick={() => onSearch(title)}>
                       {title}
                     </PillButton>
                   ))}
@@ -1347,18 +1765,16 @@ export function ArticlePage({
         )}
 
         {status === 'error' && (
-          <section className="py-12 text-center">
+          <section className="mx-auto max-w-2xl py-12 text-center">
             <Headline className="mb-8 text-center text-balance">
               Something went wrong
             </Headline>
-            <PillButton onClick={() => setReloadToken((n) => n + 1)}>
-              Retry
-            </PillButton>
+            <PillButton onClick={() => setReloadToken((n) => n + 1)}>Retry</PillButton>
           </section>
         )}
 
         {status === 'disambiguation' && disambiguation && (
-          <section aria-labelledby="disambiguation-headline" className="py-4">
+          <section aria-labelledby="disambiguation-headline" className="mx-auto max-w-2xl py-4">
             <header className="mb-10 text-center sm:mb-12">
               <h1
                 id="disambiguation-headline"
@@ -1366,23 +1782,17 @@ export function ArticlePage({
               >
                 {disambiguation.title}
               </h1>
-              <div
-                aria-hidden="true"
-                className="mx-auto mt-8 h-[2px] w-14 bg-[#111111]/20 sm:mt-10"
-              />
+              <div aria-hidden="true" className="mx-auto mt-8 h-[2px] w-14 bg-[var(--rule)]" />
             </header>
 
-            <p className="ds-label mb-6 text-center text-[#111111]/70">
+            <p className="ds-label mb-6 text-center text-[var(--ink-2)]">
               {disambiguation.title} may refer to:
             </p>
 
             <ul className="flex flex-wrap justify-center gap-3">
               {disambiguation.options.map((opt) => (
                 <li key={opt.title}>
-                  <PillButton
-                    onClick={() => onSearch(opt.title)}
-                    title={opt.description}
-                  >
+                  <PillButton onClick={() => onSearch(opt.title)} title={opt.description}>
                     {opt.title}
                   </PillButton>
                 </li>
@@ -1392,274 +1802,562 @@ export function ArticlePage({
         )}
 
         {status === 'success' && article && (
-          <article aria-labelledby="article-headline" aria-busy={isRewriting}>
-            <header className="mb-10 text-center sm:mb-12">
-              <h1
-                id="article-headline"
-                className="ds-headline text-5xl text-balance sm:text-6xl md:text-7xl"
-              >
-                {article.title}
-              </h1>
-
-              <ArticleSectionsNav
+          <div className="flex items-start justify-center gap-8 xl:gap-10">
+            {/* Column 1: Spine (232px) */}
+            {!focusMode && (
+              <ArticleSpine
+                depth={visualDepth}
+                onSelectDepth={handleSelectDepth}
+                isRewriting={isRewriting}
+                isLoadingBody={isLoadingBody}
+                depthStatusMessage={isLoadingBody ? null : depthStatusMessage}
+                showRetry={Boolean(failedRewriteLevel)}
+                onRetryDepth={() =>
+                  failedRewriteLevel && void handleSelectDepth(failedRewriteLevel)
+                }
+                showingSourceWording={showingSourceWording}
+                onToggleSourceWording={handleToggleSourceWording}
+                diffCount={rewriteDiffs.length}
                 sections={sections}
                 onSelectSection={handleSelectSection}
+                conflictCount={verifiedConflicts.length}
+                isCheckingDisagreements={isCheckingDisagreements}
+                onJumpToFirstConflict={handleJumpToFirstConflict}
+                linkedEntities={linkedEntities}
+                onPeekEntity={(title) => handlePushEntity(title)}
+                onOpenScopedAsk={() => {
+                  setScopedAskOpen(true);
+                  window.setTimeout(() => {
+                    document
+                      .getElementById('scoped-ask-box')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    scopedAskInputRef.current?.focus();
+                  }, 50);
+                }}
+                onToggleFocus={() => setFocusMode((v) => !v)}
+                onPrint={() => window.print()}
               />
-            </header>
+            )}
 
+            {/* Column 2: Center Editorial Document */}
             <div
-              ref={articleBodyRef}
-              className={`transition-opacity duration-200 ${
-                isRewriting ? 'opacity-55' : 'opacity-100'
+              ref={articleLayoutRef}
+              className={`ds-reader-surface relative min-w-0 flex-1 ${
+                focusMode ? 'mx-auto max-w-[72ch]' : 'max-w-[66ch]'
               }`}
+              data-reader-font={readerPrefs.font}
+              data-reader-size={readerPrefs.size}
+              data-reader-leading={readerPrefs.leading}
             >
-              {(() => {
-                let leadRendered = false;
-                let globalParagraphIndex = 0;
+              <article aria-labelledby="article-headline" aria-busy={isRewriting}>
+                <header className="mb-8 border-b-2 border-[var(--ink)] pb-7 sm:mb-10">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="ds-eyebrow">
+                      {citationStats.totalSentences > 0
+                        ? `${citationStats.sourcedSentences} / ${citationStats.totalSentences} sentences receipted`
+                        : 'Folio Edition'}
+                    </span>
 
-                return sections.map((section, sectionIdx) => {
-                  const firstParagraphIdx = section.blocks.findIndex(
-                    (b) => b.type === 'paragraph',
-                  );
-                  const isNumberedSection = Boolean(
-                    section.numberLabel && section.title,
-                  );
-
-                  return (
-                    <section
-                      key={`${committedDepth}-${section.id}-${sectionIdx}`}
-                      id={isNumberedSection ? section.id : undefined}
-                      aria-labelledby={
-                        isNumberedSection ? `${section.id}-heading` : undefined
-                      }
-                      className={
-                        isNumberedSection
-                          ? sectionIdx === 0
-                            ? 'pt-2 scroll-mt-8'
-                            : 'mt-16 border-t border-[#111111]/12 pt-10 scroll-mt-8 sm:mt-20 sm:pt-12'
-                          : ''
-                      }
-                    >
-                      {isNumberedSection && (
-                        <div className="mb-6">
-                          <span className="mb-1.5 block font-['Archivo'] text-[13px] font-bold tracking-[0.08em] text-[#F4A04A] tabular-nums">
-                            {section.numberLabel}
-                          </span>
-                          <h2
-                            id={`${section.id}-heading`}
-                            className="ds-section-heading"
-                          >
-                            {section.title}
-                          </h2>
-                        </div>
+                    <div className="no-print flex flex-wrap items-center gap-2">
+                      {verifiedConflicts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleJumpToFirstConflict}
+                          className="ds-badge-clay inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ds-mono text-[10px] font-bold uppercase tracking-[0.06em] cursor-pointer"
+                        >
+                          <Scale className="h-3 w-3" aria-hidden="true" />
+                          <span>Contested ({verifiedConflicts.length})</span>
+                        </button>
                       )}
 
-                      <div className="[&>p+p]:mt-[1.2em] [&>div+p]:mt-[1.2em] [&>h3+p]:mt-3 [&>h4+p]:mt-2.5 [&>p+h3]:mt-7 [&>p+h4]:mt-6">
-                        {section.blocks.map((block, blockIdx) => {
-                          if (block.type === 'heading') {
-                            if (block.level === 3) {
-                              return (
-                                <h3
-                                  key={`${committedDepth}-${sectionIdx}-h3-${blockIdx}-${block.text}`}
-                                  className="ds-article-heading pt-2 text-lg sm:text-[19px]"
-                                >
-                                  {block.text}
-                                </h3>
-                              );
-                            }
-                            return (
-                              <h4
-                                key={`${committedDepth}-${sectionIdx}-h4-${blockIdx}-${block.text}`}
-                                className="ds-article-heading pt-1 text-base"
-                              >
-                                {block.text}
-                              </h4>
-                            );
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(buildCompareHref(article.title, ''))}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--rule)] bg-[var(--cream-2)] px-2.5 py-0.5 ds-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] cursor-pointer"
+                      >
+                        <GitCompareArrows className="h-3 w-3 text-[var(--orange)]" aria-hidden="true" />
+                        <span>Compare</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <h1
+                    id="article-headline"
+                    className="ds-headline text-[44px] sm:text-[62px] md:text-[72px] text-balance"
+                  >
+                    {article.title}
+                  </h1>
+
+                  {article.description && (
+                    <p className="mt-3 font-['Newsreader'] text-[18px] italic leading-snug text-[var(--ink-2)]">
+                      {article.description}
+                    </p>
+                  )}
+
+                  {headerFacts.length > 0 && (
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]">
+                      {headerFacts.map((fact) => (
+                        <span key={fact.propertyId} className="inline-flex items-baseline gap-1.5">
+                          <span className="ds-mono text-[10px] uppercase tracking-[0.08em] text-[var(--ink-3)]">
+                            {fact.label}:
+                          </span>
+                          <span className="font-['Archivo'] font-semibold text-[var(--ink)]">
+                            {fact.value}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="no-print mt-4 flex flex-wrap items-center gap-2 lg:hidden">
+                    <ArticleSectionsNav
+                      sections={sections}
+                      onSelectSection={handleSelectSection}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFocusMode((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--cream-2)] px-3 py-1 ds-mono text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Focus</span>
+                    </button>
+                  </div>
+                </header>
+
+                {/* Lead Image (Wikimedia Commons Duotone, reserved aspect ratio) */}
+                {article.leadImage && <DuotoneFigure figure={article.leadImage} priority />}
+
+                {/* Wikidata Key Facts Table */}
+                {!focusMode && (
+                  <KeyFactsTable
+                    facts={wikidataFacts}
+                    wikidataId={article.wikidataId}
+                    loading={loadingFacts}
+                    className="my-7"
+                  />
+                )}
+
+                {/* Article Prose & Inline ConflictCards */}
+                <div
+                  ref={articleBodyRef}
+                  className={`transition-opacity duration-200 ${
+                    isRewriting ? 'opacity-65' : 'opacity-100'
+                  }`}
+                >
+                  {(() => {
+                    let leadRendered = false;
+                    let globalParagraphIndex = 0;
+                    let renderedConflictIdx = 0;
+
+                    return sections.map((section, sectionIdx) => {
+                      const firstParagraphIdx = section.blocks.findIndex(
+                        (b) => b.type === 'paragraph',
+                      );
+                      const isNumberedSection = Boolean(section.numberLabel && section.title);
+                      const sectionFigure =
+                        sectionIdx > 0 && sectionIdx - 1 < inlineFigures.length
+                          ? inlineFigures[sectionIdx - 1]
+                          : null;
+
+                      return (
+                        <section
+                          key={`${committedDepth}-${section.id}-${sectionIdx}`}
+                          id={isNumberedSection ? section.id : undefined}
+                          aria-labelledby={
+                            isNumberedSection ? `${section.id}-heading` : undefined
                           }
+                          className={
+                            isNumberedSection
+                              ? sectionIdx === 0
+                                ? 'pt-2 scroll-mt-8'
+                                : 'mt-14 border-t border-[var(--rule)] pt-9 scroll-mt-8 sm:mt-16 sm:pt-11'
+                              : ''
+                          }
+                        >
+                          {isNumberedSection && (
+                            <div className="mb-5">
+                              <span className="ds-eyebrow mb-1.5 block">
+                                {section.numberLabel} / SECTION
+                              </span>
+                              <h2 id={`${section.id}-heading`} className="ds-section-heading">
+                                {section.title}
+                              </h2>
+                            </div>
+                          )}
 
-                          const currentParagraphIndex = globalParagraphIndex;
-                          globalParagraphIndex += 1;
+                          {sectionFigure && <DuotoneFigure figure={sectionFigure} />}
 
-                          const isArticleLead = !leadRendered;
-                          if (isArticleLead) {
-                            leadRendered = true;
-                            return (
-                              <div key={`${committedDepth}-${sectionIdx}-lead-${blockIdx}`}>
-                                <div
-                                  aria-hidden="true"
-                                  data-lead-rule="true"
-                                  className="mb-5 h-[3px] w-12 bg-[#F4A04A]"
-                                />
+                          <div className="[&>p+p]:mt-[1.2em] [&>div+p]:mt-[1.2em] [&>h3+p]:mt-3 [&>h4+p]:mt-2.5 [&>p+h3]:mt-7 [&>p+h4]:mt-6">
+                            {section.blocks.map((block, blockIdx) => {
+                              if (block.type === 'heading') {
+                                if (block.level === 3) {
+                                  return (
+                                    <h3
+                                      key={`${committedDepth}-${sectionIdx}-h3-${blockIdx}`}
+                                      className="ds-article-heading pt-2 text-[21px] sm:text-[22px]"
+                                    >
+                                      {block.text}
+                                    </h3>
+                                  );
+                                }
+                                return (
+                                  <h4
+                                    key={`${committedDepth}-${sectionIdx}-h4-${blockIdx}`}
+                                    className="ds-article-heading pt-1 text-[18px]"
+                                  >
+                                    {block.text}
+                                  </h4>
+                                );
+                              }
+
+                              const currentParagraphIdx = globalParagraphIndex;
+                              globalParagraphIndex += 1;
+
+                              const isArticleLead = !leadRendered;
+                              if (isArticleLead) {
+                                leadRendered = true;
+                              }
+
+                              const isFirstSectionParagraph =
+                                isNumberedSection && blockIdx === firstParagraphIdx;
+
+                              // Check if any verified ConflictCard attaches to a sentence inside this paragraph
+                              const attachedConflicts: Array<{
+                                conflict: SourceDisagreement;
+                                index: number;
+                              }> = [];
+                              if (block.sentences) {
+                                for (const s of block.sentences) {
+                                  const key = s.text.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
+                                  const hits = conflictByParagraphText.get(key);
+                                  if (hits) {
+                                    for (const h of hits) {
+                                      if (!attachedConflicts.some((a) => a.index === h.index)) {
+                                        attachedConflicts.push(h);
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+
+                              const renderedParagraph = isArticleLead ? (
+                                <div className="mb-8">
+                                  <div aria-hidden="true" className="mb-4 h-[3px] w-12 bg-[var(--orange)]" />
+                                  <p
+                                    data-note-paragraph-index={currentParagraphIdx}
+                                    className="ds-article-lead ds-drop-cap"
+                                  >
+                                    {renderParagraphInlineContent(
+                                      block,
+                                      `${committedDepth}-${sectionIdx}-p-${blockIdx}`,
+                                      currentParagraphIdx,
+                                    )}
+                                  </p>
+                                </div>
+                              ) : (
                                 <p
-                                  data-note-paragraph-index={currentParagraphIndex}
-                                  className="ds-article-lead"
+                                  data-note-paragraph-index={currentParagraphIdx}
+                                  className={`ds-article-prose ${
+                                    isFirstSectionParagraph ? 'ds-drop-cap' : ''
+                                  }`.trim()}
                                 >
                                   {renderParagraphInlineContent(
                                     block,
-                                    `${committedDepth}-${sectionIdx}-${blockIdx}`,
-                                    currentParagraphIndex,
+                                    `${committedDepth}-${sectionIdx}-p-${blockIdx}`,
+                                    currentParagraphIdx,
                                   )}
                                 </p>
-                              </div>
-                            );
-                          }
+                              );
 
-                          const applyDropCap =
-                            isNumberedSection && blockIdx === firstParagraphIdx;
+                              if (attachedConflicts.length === 0) {
+                                return (
+                                  <div key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}>
+                                    {renderedParagraph}
+                                  </div>
+                                );
+                              }
 
-                          return (
-                            <p
-                              key={`${committedDepth}-${sectionIdx}-p-${blockIdx}`}
-                              data-note-paragraph-index={currentParagraphIndex}
-                              className={`ds-article-prose text-[#111111]/92${
-                                applyDropCap ? ' ds-drop-cap' : ''
-                              }`}
-                            >
-                              {renderParagraphInlineContent(
-                                block,
-                                `${committedDepth}-${sectionIdx}-${blockIdx}`,
-                                currentParagraphIndex,
-                              )}
-                            </p>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                });
-              })()}
-
-              {isLoadingBody && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  aria-label="Loading rest of article"
-                  className="mt-[1.2em] space-y-4 pt-2"
-                >
-                  <span className="sr-only">Loading rest of article</span>
-                  <div className="h-4 w-full rounded bg-[#D9CBB0] animate-pulse" />
-                  <div className="h-4 w-11/12 rounded bg-[#D9CBB0] animate-pulse" />
-                  <div className="h-4 w-5/6 rounded bg-[#D9CBB0] animate-pulse" />
-                  <div className="pt-2" />
-                  <div className="h-4 w-full rounded bg-[#D9CBB0] animate-pulse" />
-                  <div className="h-4 w-9/12 rounded bg-[#D9CBB0] animate-pulse" />
+                              return (
+                                <div key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}>
+                                  {renderedParagraph}
+                                  {attachedConflicts.map((item) => {
+                                    const domId = `conflict-${renderedConflictIdx}`;
+                                    renderedConflictIdx += 1;
+                                    return (
+                                      <ConflictCard
+                                        key={`${domId}-${item.index}`}
+                                        id={domId}
+                                        conflict={item.conflict}
+                                        referencesById={referencesById}
+                                        onOpenReceiptIds={(claimText, ids) =>
+                                          handleOpenReceipt(`conflict-${item.index}`, claimText, ids)
+                                        }
+                                      />
+                                    );
+                                  })}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      );
+                    });
+                  })()}
                 </div>
-              )}
 
-              {canContinue && (
-                <div className="mt-8">
-                  <PillButton
-                    onClick={handleContinueRewrite}
-                    disabled={isRewriting}
-                    className={isRewriting ? 'opacity-60 cursor-wait' : ''}
+                {isLoadingBody && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    aria-label="Loading rest of article"
+                    className="mt-8 space-y-3.5"
                   >
-                    {isRewriting ? 'Continuing…' : 'Continue'}
-                  </PillButton>
-                </div>
-              )}
+                    <span className="sr-only">Loading remaining article sections</span>
+                    <div className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
+                    <div className="h-4 w-11/12 rounded bg-[var(--tan)] animate-pulse" />
+                    <div className="h-4 w-5/6 rounded bg-[var(--tan)] animate-pulse" />
+                    <div className="h-4 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
+                  </div>
+                )}
+
+                {/* Transparent Diff ChangeLog whenever depth !== standard */}
+                <DiffBlock
+                  level={committedDepth}
+                  diffs={rewriteDiffs}
+                  showingSourceWording={showingSourceWording}
+                  onToggleSourceWording={handleToggleSourceWording}
+                />
+
+                {/* Dated Events Timeline */}
+                {!isLoadingBody && !focusMode && (
+                  <TimelinePanel
+                    events={timelineEvents}
+                    onJumpToParagraph={handleJumpToParagraph}
+                    className="mt-10"
+                  />
+                )}
+
+                {/* Scoped Follow-up Ask inside the article */}
+                {!focusMode && (
+                  <section
+                    id="scoped-ask-box"
+                    aria-label={`Ask a question about ${article.title}`}
+                    className="no-print mt-10 rounded-2xl border-2 border-[var(--ink)] bg-[var(--cream-2)] p-5 shadow-[3px_3px_0_var(--orange)]"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="ds-eyebrow flex items-center gap-1.5">
+                        <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Ask about {article.title} · Scoped with Receipts</span>
+                      </span>
+                      {!scopedAskOpen && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScopedAskOpen(true);
+                            window.setTimeout(() => scopedAskInputRef.current?.focus(), 30);
+                          }}
+                          className="ds-mono text-[10.5px] font-bold underline decoration-[var(--orange)] underline-offset-4 cursor-pointer"
+                        >
+                          Open
+                        </button>
+                      )}
+                    </div>
+
+                    <form onSubmit={handleSubmitScopedAsk} className="flex flex-wrap gap-2">
+                      <input
+                        ref={scopedAskInputRef}
+                        type="text"
+                        value={scopedAskInput}
+                        onFocus={() => setScopedAskOpen(true)}
+                        onChange={(e) => setScopedAskInput(e.target.value)}
+                        placeholder={`Ask a specific question grounded in this article…`}
+                        aria-label={`Ask a question about ${article.title}`}
+                        className="flex-1 min-w-[200px] rounded-full border-2 border-[var(--ink)] bg-[var(--cream-3)] px-4 py-2 font-['Archivo'] text-[13.5px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none focus:ring-2 focus:ring-[var(--orange)]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={scopedAskLoading || !scopedAskInput.trim()}
+                        className="ds-pill-button min-h-[40px] px-4 py-1.5 text-[12.5px] disabled:opacity-50"
+                      >
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{scopedAskLoading ? 'Checking…' : 'Ask'}</span>
+                      </button>
+                    </form>
+
+                    {scopedAskError && (
+                      <p className="mt-3 font-['Archivo'] text-[13px] font-semibold text-[var(--clay)]">
+                        {scopedAskError}
+                      </p>
+                    )}
+
+                    {scopedAskResult && (
+                      <div className="mt-4 border-t border-[var(--rule)] pt-3.5">
+                        {!scopedAskResult.answerable ||
+                        scopedAskResult.answerSentences.length === 0 ? (
+                          <p className="font-['Newsreader'] text-[16px] text-[var(--ink-2)]">
+                            {scopedAskResult.reason ||
+                              'The cited sources on this page do not directly confirm an answer to that question.'}
+                          </p>
+                        ) : (
+                          <div className="space-y-2 font-['Newsreader'] text-[16.5px] leading-relaxed text-[var(--ink)]">
+                            <p>
+                              {scopedAskResult.answerSentences.map((s, idx) => (
+                                <span key={`ask-s-${idx}`}>
+                                  {idx > 0 ? ' ' : ''}
+                                  {s.text}
+                                  {s.refIds.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleOpenReceipt(
+                                          `scoped-ask-${idx}`,
+                                          s.text,
+                                          s.refIds,
+                                        )
+                                      }
+                                      className="ml-1 inline-flex items-center rounded border border-[var(--ink)] bg-[var(--cream-3)] px-1 py-[1px] ds-mono text-[10px] font-bold text-[var(--orange)] align-super cursor-pointer"
+                                    >
+                                      [{s.refIds.map((r) => referencesById[r]?.label || r).join(',')}]
+                                    </button>
+                                  )}
+                                </span>
+                              ))}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Print / PDF Numbered Footnotes (hidden on screen, rendered on print) */}
+                {orderedFootnoteRefs.length > 0 && (
+                  <section className="print-only-footnotes" aria-label="Printed citations">
+                    <h2 className="font-['Newsreader'] text-[16pt] font-bold mb-3">
+                      Sources &amp; Citations — {article.title}
+                    </h2>
+                    <ol className="space-y-1.5 text-[9.5pt] leading-snug">
+                      {orderedFootnoteRefs.map((ref) => (
+                        <li key={`print-fn-${ref.id}`}>
+                          <strong>[{ref.label}]</strong> {ref.text}
+                          {ref.url ? ` — ${ref.url}` : ''}
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
+
+                <footer className="mt-14 border-t border-[var(--rule)] pt-7 text-center">
+                  <p className="ds-label text-[var(--ink-2)] leading-relaxed">
+                    Text adapted from Wikipedia (
+                    <a
+                      href={article.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline decoration-[var(--rule)] underline-offset-4 hover:text-[var(--ink)] hover:decoration-[var(--orange)]"
+                    >
+                      {article.title}
+                    </a>
+                    ), licensed under{' '}
+                    <a
+                      href="https://creativecommons.org/licenses/by-sa/4.0/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline decoration-[var(--rule)] underline-offset-4 hover:text-[var(--ink)] hover:decoration-[var(--orange)]"
+                    >
+                      CC BY-SA 4.0
+                    </a>
+                    .
+                  </p>
+                </footer>
+              </article>
             </div>
 
-            <footer className="mt-16 border-t border-[#111111]/15 pt-8 text-center sm:mt-20">
-              <p className="ds-label text-[#111111]/75 leading-relaxed">
-                Wikipedia ·{' '}
-                <a
-                  href="https://creativecommons.org/licenses/by-sa/4.0/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline decoration-[#111111]/35 underline-offset-4 transition-colors hover:text-[#111111] hover:decoration-[#F4A04A] focus-visible:outline-2 focus-visible:outline-[#111111]"
-                >
-                  CC BY-SA
-                </a>{' '}
-                ·{' '}
-                <a
-                  href={article.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline decoration-[#111111]/35 underline-offset-4 transition-colors hover:text-[#111111] hover:decoration-[#F4A04A] focus-visible:outline-2 focus-visible:outline-[#111111]"
-                >
-                  Source article ↗
-                </a>
-              </p>
-            </footer>
-          </article>
+            {/* Column 3: Receipt Rail (356px desktop + mobile sheet drawer) */}
+            {!focusMode && (
+              <ReceiptRail
+                mode={railMode}
+                onModeChange={setRailMode}
+                openReceipts={openReceipts}
+                referencesById={referencesById}
+                disagreements={verifiedConflicts}
+                verificationByRefId={verificationByRefId}
+                verifyingRefIds={verifyingRefIds}
+                onVerifyRef={(sentenceText, ref) => void handleVerifyRef(sentenceText, ref)}
+                onCloseReceipt={handleCloseReceipt}
+                onCloseAllReceipts={handleCloseAllReceipts}
+                onFocusSentence={handleFocusSentenceFromRail}
+                notes={articleNotes}
+                highlightedNoteId={highlightedNoteId}
+                autoFocusNoteId={autoFocusNoteId}
+                onUpdateNoteBody={onUpdateNoteBody}
+                onUpdateNoteType={onUpdateNoteType}
+                onDeleteNote={onDeleteNote}
+                onScrollToNoteAnchor={(noteId) => handleClickNoteCard(noteId)}
+                isMobileOpen={isMobileRailOpen}
+                onCloseMobile={() => setIsMobileRailOpen(false)}
+                isCheckingDisagreements={isCheckingDisagreements}
+              />
+            )}
+          </div>
         )}
-
-        {status === 'success' && article && notesVisible && articleNotes.length > 0 && (
-          <aside
-            aria-label="Margin sticky notes"
-            className="pointer-events-none hidden min-[1100px]:block absolute top-0 left-full ml-8 bottom-0 w-[200px]"
-          >
-            {articleNotes.map((note) => {
-              const top = marginNotePositions[note.id] ?? 0;
-              return (
-                <div
-                  key={note.id}
-                  ref={(el) => {
-                    if (el) {
-                      noteCardElsRef.current.set(note.id, el);
-                    } else {
-                      noteCardElsRef.current.delete(note.id);
-                    }
-                  }}
-                  style={{ top: `${top}px` }}
-                  className="absolute left-0 right-0 transition-[top] duration-200 motion-reduce:transition-none"
-                >
-                  <StickyNoteCard
-                    note={note}
-                    isHighlighted={highlightedNoteId === note.id}
-                    shouldAutoFocus={autoFocusNoteId === note.id}
-                    onUpdateBody={onUpdateNoteBody}
-                    onUpdateType={onUpdateNoteType}
-                    onDelete={onDeleteNote}
-                    onScrollToAnchor={handleClickNoteCard}
-                  />
-                </div>
-              );
-            })}
-          </aside>
-        )}
-        </div>
       </main>
 
-      {pendingPin && (
+      {!focusMode && <Colophon onNavigate={onNavigate} />}
+
+      {/* Desktop non-touch micro-tooltip when hovering [n] citation mark */}
+      {hoveredCitation && (
+        <div
+          role="tooltip"
+          style={{
+            left: `${hoveredCitation.x}px`,
+            top: `${hoveredCitation.y}px`,
+          }}
+          className="no-print pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full max-w-[280px] rounded-xl border-2 border-[var(--ink)] bg-[var(--cream-3)] px-3 py-2 text-left shadow-[3px_3px_0_var(--orange)]"
+        >
+          <p className="ds-mono text-[9.5px] font-bold uppercase tracking-[0.08em] text-[var(--orange)]">
+            {hoveredCitation.meta}
+          </p>
+          <p className="mt-0.5 font-['Archivo'] text-[11px] leading-snug text-[var(--ink)]">
+            {hoveredCitation.text}
+          </p>
+        </div>
+      )}
+
+      {/* Floating "Pin a note" pill near active text selection */}
+      {status === 'success' && article && pendingPin && (
         <button
           type="button"
           data-pin-note-pill="true"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={handlePinSelectedNote}
           style={{
             left: `${pendingPin.left}px`,
             top: `${pendingPin.top}px`,
           }}
-          className="fixed z-40 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#EFE4D0] px-3.5 py-1.5 font-['Archivo'] text-[12px] font-bold leading-none text-[#111111] shadow-[2px_2px_0px_#F4A04A] transition-transform duration-100 hover:scale-[1.03] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#111111]"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={handlePinSelectedNote}
+          className="no-print fixed z-40 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] bg-[var(--cream-3)] px-3.5 py-1.5 font-['Archivo'] text-[12px] font-bold leading-none text-[var(--ink)] shadow-[2px_2px_0_var(--orange)] transition-transform duration-100 hover:scale-[1.03] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
         >
-          Pin a note
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--orange)]" />
+          <span>Pin a note</span>
         </button>
       )}
 
-      {status === 'success' && article && (
-        <StickyNotesDrawer
-          isOpen={isDrawerOpen}
-          notes={articleNotes}
-          highlightedNoteId={highlightedNoteId}
-          autoFocusNoteId={autoFocusNoteId}
-          onClose={() => setIsDrawerOpen(false)}
-          onUpdateBody={onUpdateNoteBody}
-          onUpdateType={onUpdateNoteType}
-          onDelete={onDeleteNote}
-          onScrollToAnchor={handleClickNoteCard}
-        />
-      )}
+      {/* Stackable EntityPeek Panel (Follow the Thread) */}
+      <EntityPeekPanel
+        stack={entityStack}
+        onPushEntity={(title) => handlePushEntity(title)}
+        onPopEntity={handlePopEntity}
+        onJumpStackIndex={(idx) => setEntityStack((prev) => prev.slice(0, idx + 1))}
+        onClose={handleCloseEntityPeek}
+        onOpenFullArticle={(title) => {
+          handleCloseEntityPeek();
+          onSearch(title);
+        }}
+      />
 
-      {activeReceipt && activeReferences.length > 0 && (
-        <SourceReceiptPanel
-          sentenceText={activeReceipt.sentenceText}
-          references={activeReferences}
-          disagreement={activeDisagreement}
-          isCheckingDisagreements={false}
-          onClose={() => setActiveReceipt(null)}
-        />
-      )}
+      {/* Keyboard Shortcuts Modal (?) */}
+      <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

@@ -61,30 +61,30 @@ export function StickyNotesDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end min-[1100px]:hidden"
+      className="fixed inset-0 z-40 flex justify-end lg:hidden"
       role="presentation"
     >
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-[#111111]/20 transition-opacity"
+        className="fixed inset-0 bg-black/35 transition-opacity"
       />
 
       <aside
         ref={drawerRef}
         role="dialog"
         aria-label="Article sticky notes"
-        className="ds-drawer-slide-in relative z-10 flex h-full w-[min(86vw,290px)] flex-col border-l-2 border-[#111111] bg-[#EFE4D0] p-5 shadow-[-4px_0px_0px_#F4A04A]"
+        className="ds-drawer-slide-in relative z-10 flex h-full w-[min(86vw,310px)] flex-col border-l-2 border-[var(--ink)] bg-[var(--cream)] p-5 shadow-[-4px_0px_0px_var(--orange)]"
       >
-        <div className="mb-5 flex items-center justify-between gap-2 border-b border-[#111111]/15 pb-3">
-          <span className="font-['Archivo'] text-[13px] font-bold tracking-[-0.01em] text-[#111111]">
+        <div className="mb-5 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
+          <span className="font-['Archivo'] text-[13px] font-bold tracking-[-0.01em] text-[var(--ink)]">
             Notes ({notes.length})
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close notes drawer"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#111111]/70 transition-colors hover:bg-[#D9CBB0]/60 hover:text-[#111111] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#111111]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
           >
             <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           </button>
@@ -92,7 +92,7 @@ export function StickyNotesDrawer({
 
         <div className="flex flex-1 flex-col items-center gap-5 overflow-y-auto py-2 pb-8">
           {notes.length === 0 ? (
-            <p className="mt-8 text-center font-['Archivo'] text-[13px] font-medium text-[#111111]/60">
+            <p className="mt-8 text-center font-['Archivo'] text-[13px] font-medium text-[var(--ink-3)]">
               Select text in the article to pin a note.
             </p>
           ) : (

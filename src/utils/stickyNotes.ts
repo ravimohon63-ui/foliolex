@@ -15,6 +15,8 @@ export interface StickyNote {
   body: string;
   type: StickyNoteType;
   tiltDeg: number;
+  tags?: string[];
+  collection?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -42,7 +44,6 @@ export function generateNoteTiltDeg(seed?: number): number {
     typeof seed === 'number' && Number.isFinite(seed)
       ? Math.abs(Math.sin(seed * 9301 + 49297) % 1)
       : Math.random();
-  // Map to [-2, -0.5] U [0.5, 2] so every note feels subtly hand-placed
   const magnitude = 0.5 + randomUnit * 1.5;
   const sign = Math.round(randomUnit * 100) % 2 === 0 ? 1 : -1;
   return Math.round(sign * magnitude * 10) / 10;
@@ -88,6 +89,12 @@ export function sanitizeStickyNotes(raw: unknown): StickyNote[] {
         ? Math.min(Math.max(r.tiltDeg, -2), 2)
         : generateNoteTiltDeg();
 
+    const tags = Array.isArray(r.tags)
+      ? r.tags
+          .filter((t): t is string => typeof t === 'string' && Boolean(t.trim()))
+          .map((t) => t.trim())
+      : undefined;
+
     valid.push({
       id: r.id.trim(),
       articleTitle: r.articleTitle.trim(),
@@ -107,6 +114,10 @@ export function sanitizeStickyNotes(raw: unknown): StickyNote[] {
       body: typeof r.body === 'string' ? r.body : '',
       type: isValidStickyNoteType(r.type) ? r.type : 'important',
       tiltDeg,
+      ...(tags && tags.length > 0 ? { tags } : {}),
+      ...(typeof r.collection === 'string' && r.collection.trim()
+        ? { collection: r.collection.trim() }
+        : {}),
       createdAt:
         typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
           ? r.createdAt
@@ -150,7 +161,7 @@ export function writeStickyNotesToStorage(
   try {
     target.setItem(STICKY_NOTES_STORAGE_KEY, JSON.stringify(notes));
   } catch {
-    // Ignore private mode / storage quota restrictions
+    // Ignore storage quota restrictions
   }
 }
 
@@ -167,9 +178,6 @@ export interface ParagraphHighlightRange {
   end: number;
 }
 
-/**
- * Resolves exact character ranges inside a paragraph for notes anchored to the active article.
- */
 export function resolveParagraphHighlightRanges(
   paragraphText: string,
   paragraphIndex: number,
@@ -187,7 +195,6 @@ export function resolveParagraphHighlightRanges(
       continue;
     }
 
-    // 1. Exact slice match at stored offset inside the matching paragraph
     if (
       note.paragraphIndex === paragraphIndex &&
       note.startOffset >= 0 &&
@@ -202,7 +209,6 @@ export function resolveParagraphHighlightRanges(
       continue;
     }
 
-    // 2. Fallback: exact paragraph text prefix match or unique quote match inside this paragraph
     const sameParagraphText =
       note.paragraphText &&
       (paragraphText === note.paragraphText ||
@@ -229,10 +235,6 @@ export interface TextHighlightSegment {
   noteId?: string;
 }
 
-/**
- * Splits a sentence substring `[sentenceStart, sentenceStart + sentenceText.length)`
- * into plain and pinned-underline segments without losing characters or overlapping cleanly.
- */
 export function splitSentenceWithNoteHighlights(
   sentenceText: string,
   sentenceStartOffset: number,
@@ -293,10 +295,6 @@ export interface MarginNoteInput {
   height: number;
 }
 
-/**
- * Positions sticky notes in the right margin aligned to their paragraph tops,
- * pushing colliding notes downward cleanly so none overlap.
- */
 export function computeNonOverlappingNotePositions(
   items: readonly MarginNoteInput[],
   minGap = 14,
@@ -328,6 +326,7 @@ export function filterAndGroupNotes(
   notes: readonly StickyNote[],
   searchQuery: string,
   activeType: StickyNoteType | 'all',
+  activeCollection = 'all',
 ): NotebookGroup[] {
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -335,13 +334,20 @@ export function filterAndGroupNotes(
     if (activeType !== 'all' && note.type !== activeType) {
       return false;
     }
+    if (activeCollection !== 'all') {
+      if ((note.collection || 'General') !== activeCollection) {
+        return false;
+      }
+    }
     if (!normalizedQuery) {
       return true;
     }
     return (
       note.articleTitle.toLowerCase().includes(normalizedQuery) ||
       note.quote.toLowerCase().includes(normalizedQuery) ||
-      note.body.toLowerCase().includes(normalizedQuery)
+      note.body.toLowerCase().includes(normalizedQuery) ||
+      (note.tags ?? []).some((t) => t.toLowerCase().includes(normalizedQuery)) ||
+      (note.collection ?? '').toLowerCase().includes(normalizedQuery)
     );
   });
 
@@ -394,13 +400,32 @@ export function formatNotesAsMarkdown(
       .map((line) => `> ${line.trim()}`)
       .join('\n');
     const noteText = note.body.trim() || '*(No note text)*';
+    const metaLine =
+      note.collection || (note.tags && note.tags.length > 0)
+        ? `\n\n_Collection: ${note.collection || 'General'}${
+            note.tags && note.tags.length > 0 ? ` · Tags: ${note.tags.join(', ')}` : ''
+          }_`
+        : '';
 
     blocks.push(
-      `## ${note.articleTitle}\n\n${quoteLines}\n\n${noteText}\n\n[Read article](${articleLink})`,
+      `## ${note.articleTitle}\n\n${quoteLines}\n\n${noteText}${metaLine}\n\n[Read article](${articleLink})`,
     );
   }
 
   return blocks.join('\n\n---\n\n');
+}
+
+export function formatNotesAsJson(notes: readonly StickyNote[]): string {
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      product: 'Folio Notebook 2.0',
+      count: notes.length,
+      notes,
+    },
+    null,
+    2,
+  );
 }
 
 export interface ParsedAppRoute {

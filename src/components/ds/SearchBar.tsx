@@ -27,7 +27,7 @@ export function SearchBar({
   value,
   onChange,
   onSubmit,
-  placeholder = 'Search specimen...',
+  placeholder = 'Search Folio...',
   size = 'md',
   className = '',
   inputRef: externalInputRef,
@@ -45,7 +45,6 @@ export function SearchBar({
 
   const isLarge = size === 'lg';
 
-  // Close dropdown on click outside
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
@@ -60,7 +59,6 @@ export function SearchBar({
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, []);
 
-  // Debounced Wikipedia opensearch autocomplete (300ms, max 6 suggestions)
   useEffect(() => {
     const trimmed = value.trim();
     if (!canFetchSuggestions || trimmed.length < 2) {
@@ -155,7 +153,7 @@ export function SearchBar({
         </label>
         <Search
           aria-hidden="true"
-          className={`${isLarge ? 'w-5 h-5' : 'w-4 h-4'} shrink-0 text-[#111111]`}
+          className={`${isLarge ? 'w-5 h-5' : 'w-4 h-4'} shrink-0 text-[var(--ink)]`}
           strokeWidth={1.75}
         />
         <input
@@ -184,7 +182,7 @@ export function SearchBar({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           aria-label="Search"
-          className={`w-full min-w-0 bg-transparent text-[#111111] placeholder:text-[#111111]/60 font-['Archivo'] font-semibold leading-tight tracking-[-0.015em] focus:outline-none ${
+          className={`w-full min-w-0 bg-transparent text-[var(--ink)] placeholder:text-[var(--ink-3)] font-['Archivo'] font-semibold leading-tight tracking-[-0.015em] focus:outline-none ${
             isLarge ? 'text-[15px] sm:text-[16px]' : 'text-[13px]'
           }`}
         />
@@ -200,7 +198,7 @@ export function SearchBar({
               resolvedInputRef.current?.focus();
             }}
             aria-label="Clear search"
-            className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[#111111] hover:bg-[#F4A04A] transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#111111]"
+            className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--ink)] hover:bg-[var(--orange)] hover:text-[#111111] transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
           >
             <X aria-hidden="true" className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
@@ -227,12 +225,12 @@ export function SearchBar({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => selectSuggestion(suggestion)}
-                  className={`w-full rounded-full border-2 border-[#111111] px-4 py-2 text-left font-['Archivo'] font-semibold leading-tight tracking-[-0.01em] text-[#111111] shadow-[2px_2px_0px_#F4A04A] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#111111] ${
+                  className={`w-full rounded-full border-2 border-[var(--ink)] px-4 py-2 text-left font-['Archivo'] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink)] shadow-[2px_2px_0px_var(--orange)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
                     isLarge ? 'text-[14px]' : 'text-[12.5px]'
                   } ${
                     isActive
-                      ? 'bg-[#D9CBB0]'
-                      : 'bg-[#EFE4D0] hover:bg-[#D9CBB0]'
+                      ? 'bg-[var(--tan)]'
+                      : 'bg-[var(--cream-3)] hover:bg-[var(--tan)]'
                   }`}
                 >
                   {suggestion}

@@ -82,7 +82,6 @@ export function extractSourceDisagreements(
       }
       const currRefSet = new Set(currValidRefs);
 
-      // Pattern A: Next sentence contrasts or contradicts a cited claim
       if (i + 1 < sentences.length) {
         const next = sentences[i + 1];
         const nextText = next.text.trim();
@@ -104,8 +103,11 @@ export function extractSourceDisagreements(
             consumedOpposingIndices.add(i + 1);
             registerConflict({
               refIds: attachRefs,
+              ...(distinctNextRefs.length > 0 ? { opposingRefIds: distinctNextRefs } : {}),
               note: trimNote(nextText),
               targetSentence: curr.text,
+              claimA: trimNote(curr.text, 190),
+              claimB: trimNote(nextText, 190),
               ...(opposingRef ? { opposingSource: formatOpposingSource(opposingRef) } : {}),
             });
             continue;
@@ -113,21 +115,22 @@ export function extractSourceDisagreements(
         }
       }
 
-      // Pattern B: Single cited sentence explicitly reports conflicting accounts
       if (!consumedOpposingIndices.has(i) && INTRA_SENTENCE_DISPUTE_RE.test(curr.text)) {
         const secondaryRef =
           currValidRefs.length >= 2 ? refMap.get(currValidRefs[1]) : undefined;
         registerConflict({
           refIds: currValidRefs,
+          ...(secondaryRef ? { opposingRefIds: [secondaryRef.id] } : {}),
           note: trimNote(curr.text),
           targetSentence: curr.text,
+          claimA: trimNote(curr.text, 190),
+          claimB: trimNote(curr.text, 190),
           ...(secondaryRef ? { opposingSource: formatOpposingSource(secondaryRef) } : {}),
         });
       }
     }
   }
 
-  // Pattern C: Reference entry itself notes a contradiction with another source
   for (const ref of references) {
     if (coveredRefIds.has(ref.id)) {
       continue;

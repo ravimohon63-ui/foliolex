@@ -1,10 +1,53 @@
 @import "tailwindcss";
 
+:root,
+[data-theme="light"] {
+  --cream: #EFE4D0;
+  --cream-2: #F6EEE0;
+  --cream-3: #FAF4E8;
+  --ink: #111111;
+  --ink-2: rgba(17, 17, 17, 0.72);
+  --ink-3: rgba(17, 17, 17, 0.50);
+  --orange: #F4A04A;
+  --orange-soft: rgba(244, 160, 74, 0.22);
+  --tan: #D9CBB0;
+  --rule: rgba(17, 17, 17, 0.14);
+  --rule-2: rgba(17, 17, 17, 0.08);
+  --clay: #B4442A;
+  --clay-soft: rgba(180, 68, 42, 0.14);
+  --sage: #4B7A47;
+  --sage-soft: rgba(75, 122, 71, 0.14);
+  --grain-blend: multiply;
+  --grain-opacity: 0.055;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --cream: #15110C;
+  --cream-2: #1E1811;
+  --cream-3: #262018;
+  --ink: #F3E9D6;
+  --ink-2: rgba(243, 233, 214, 0.74);
+  --ink-3: rgba(243, 233, 214, 0.48);
+  --orange: #F4A04A;
+  --orange-soft: rgba(244, 160, 74, 0.22);
+  --tan: #2E2619;
+  --rule: rgba(243, 233, 214, 0.16);
+  --rule-2: rgba(243, 233, 214, 0.08);
+  --clay: #E4795A;
+  --clay-soft: rgba(228, 121, 90, 0.16);
+  --sage: #8FBE83;
+  --sage-soft: rgba(143, 190, 131, 0.16);
+  --grain-blend: screen;
+  --grain-opacity: 0.045;
+  color-scheme: dark;
+}
+
 @layer base {
   html {
     font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #EFE4D0;
-    color: #111111;
+    background-color: var(--cream);
+    color: var(--ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -12,73 +55,105 @@
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #EFE4D0;
+    background-color: var(--cream);
+    color: var(--ink);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  ::selection {
+    background-color: var(--orange);
     color: #111111;
   }
 }
 
+/* Editorial Display — hierarchy-disciplined shadow */
 .ds-headline {
   font-family: 'Anton', Impact, sans-serif;
   text-transform: uppercase;
-  color: #111111;
-  line-height: 0.98;
+  color: var(--ink);
+  line-height: 0.94;
   letter-spacing: 0.01em;
-  text-shadow: 4px 4px 0px #F4A04A;
+  text-shadow: 4px 4px 0px var(--orange);
+}
+
+.ds-headline-sm {
+  font-family: 'Anton', Impact, sans-serif;
+  text-transform: uppercase;
+  color: var(--ink);
+  line-height: 0.98;
+  letter-spacing: 0.015em;
+  text-shadow: 2px 2px 0px var(--orange);
 }
 
 .ds-body {
   font-family: 'Archivo', sans-serif;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
-  color: #111111;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--ink);
 }
 
 .ds-label {
   font-family: 'Archivo', sans-serif;
   font-weight: 600;
   font-size: 12px;
-  line-height: 1.15;
+  line-height: 1.2;
   letter-spacing: -0.01em;
-  color: #111111;
+  color: var(--ink);
 }
 
+.ds-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-eyebrow {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--orange);
+}
+
+/* Interactive Chrome — tactile zero-blur ink + orange offset shadow */
 .ds-pill-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 10px 22px;
+  min-height: 40px;
+  padding: 8px 18px;
   border-radius: 9999px;
-  border: 2px solid #111111;
-  background-color: #EFE4D0;
-  color: #111111;
+  border: 2px solid var(--ink);
+  background-color: var(--cream-2);
+  color: var(--ink);
   font-family: 'Archivo', sans-serif;
   font-weight: 700;
   font-size: 13px;
   line-height: 1;
   letter-spacing: -0.01em;
-  box-shadow: 0px 4px 0px #F4A04A;
+  box-shadow: 0px 4px 0px var(--orange);
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
     background-color 140ms ease;
   cursor: pointer;
 }
 
-.ds-pill-button:hover {
+.ds-pill-button:hover:not(:disabled) {
   transform: translate(-2px, -2px);
-  box-shadow: 4px 6px 0px #F4A04A;
+  box-shadow: 4px 6px 0px var(--orange);
+  background-color: var(--cream-3);
 }
 
-.ds-pill-button:active {
+.ds-pill-button:active:not(:disabled) {
   transform: translate(1px, 2px);
-  box-shadow: 1px 2px 0px #F4A04A;
+  box-shadow: 1px 2px 0px var(--orange);
 }
 
 .ds-pill-button:focus-visible {
-  outline: 2px solid #111111;
+  outline: 2px solid var(--orange);
   outline-offset: 3px;
 }
 
@@ -87,9 +162,10 @@
   align-items: center;
   min-height: 44px;
   border-radius: 9999px;
-  border: 2px solid #111111;
-  background-color: #EFE4D0;
-  box-shadow: 0px 4px 0px #F4A04A;
+  border: 2px solid var(--ink);
+  background-color: var(--cream-3);
+  color: var(--ink);
+  box-shadow: 0px 4px 0px var(--orange);
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
     background-color 140ms ease;
@@ -97,46 +173,140 @@
 
 .ds-search-shell:focus-within {
   transform: translate(-1px, -1px);
-  box-shadow: 3px 5px 0px #F4A04A;
+  box-shadow: 3px 5px 0px var(--orange);
+}
+
+/* Systematic Risograph Card & Two-Ink Rules */
+.ds-card-riso {
+  border: 2px solid var(--ink);
+  background-color: var(--cream-2);
+  color: var(--ink);
+  box-shadow: 3px 3px 0px var(--orange);
+}
+
+.ds-ink-rule {
+  position: relative;
+  border-top: 2px solid var(--ink);
+}
+
+.ds-ink-rule::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: -2px;
+  top: 0;
+  border-top: 1px solid var(--orange);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+/* Receipt Stub — torn paper edge top & tear-in motion */
+.ds-receipt-stub {
+  position: relative;
+  border: 2px solid var(--ink);
+  background-color: var(--cream-3);
+  color: var(--ink);
+  box-shadow: 3px 3px 0px var(--orange);
+  animation: stub-tear-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top left;
+}
+
+.ds-receipt-stub::before {
+  content: '';
+  display: block;
+  height: 5px;
+  margin: -2px -2px 0 -2px;
+  background-image: radial-gradient(circle at 6px 0px, var(--cream) 3px, transparent 3.4px);
+  background-size: 12px 5px;
+  background-repeat: repeat-x;
+}
+
+@keyframes stub-tear-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96) rotate(-2.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+/* Reading Prose — Newsreader default with customizer variables */
+.ds-reader-surface {
+  --reader-font: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --reader-size: 19.5px;
+  --reader-lead-size: 21.5px;
+  --reader-leading: 1.68;
+  --reader-lead-leading: 1.56;
+}
+
+.ds-reader-surface[data-reader-font="sans"] {
+  --reader-font: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+  --reader-size: 18px;
+  --reader-lead-size: 20px;
+}
+
+.ds-reader-surface[data-reader-size="sm"] {
+  --reader-size: 17.5px;
+  --reader-lead-size: 19.5px;
+}
+
+.ds-reader-surface[data-reader-size="lg"] {
+  --reader-size: 21.5px;
+  --reader-lead-size: 23.5px;
+}
+
+.ds-reader-surface[data-reader-leading="compact"] {
+  --reader-leading: 1.52;
+  --reader-lead-leading: 1.44;
+}
+
+.ds-reader-surface[data-reader-leading="relaxed"] {
+  --reader-leading: 1.84;
+  --reader-lead-leading: 1.7;
 }
 
 .ds-article-prose {
-  font-family: 'Archivo', sans-serif;
-  font-weight: 500;
-  font-size: 18px;
-  line-height: 1.7;
-  letter-spacing: 0em;
-  color: #111111;
+  font-family: var(--reader-font, 'Newsreader', Georgia, serif);
+  font-weight: 400;
+  font-size: var(--reader-size, 19.5px);
+  line-height: var(--reader-leading, 1.68);
+  font-optical-sizing: auto;
+  color: var(--ink);
+  max-width: 66ch;
 }
 
 .ds-article-lead {
-  font-family: 'Archivo', sans-serif;
-  font-weight: 500;
-  font-size: 22px;
-  line-height: 1.62;
-  letter-spacing: -0.005em;
-  color: #111111;
+  font-family: var(--reader-font, 'Newsreader', Georgia, serif);
+  font-weight: 400;
+  font-size: var(--reader-lead-size, 21.5px);
+  line-height: var(--reader-lead-leading, 1.56);
+  font-optical-sizing: auto;
+  color: var(--ink);
+  max-width: 56ch;
 }
 
 .ds-section-heading {
-  font-family: 'Anton', Impact, sans-serif;
-  text-transform: uppercase;
-  color: #111111;
-  font-size: 28px;
-  line-height: 1.06;
-  letter-spacing: 0.015em;
-  text-shadow: 2px 2px 0px #F4A04A;
+  font-family: 'Newsreader', Georgia, serif;
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 27px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-shadow: 2px 2px 0px var(--orange);
   text-wrap: balance;
 }
 
 .ds-drop-cap::first-letter {
   float: left;
   font-family: 'Anton', Impact, sans-serif;
-  font-size: 2.65em;
-  line-height: 0.86;
+  font-size: 3.4em;
+  line-height: 0.8;
   padding-right: 0.14em;
   padding-top: 0.06em;
-  color: #111111;
+  color: var(--ink);
+  text-shadow: 2px 2px 0px var(--orange);
 }
 
 .ds-drop-cap::after {
@@ -146,34 +316,84 @@
 }
 
 .ds-article-heading {
-  font-family: 'Archivo', sans-serif;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #111111;
+  font-family: 'Newsreader', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
 }
 
+.ds-receipt-prose {
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 15px;
+  line-height: 1.52;
+  color: var(--ink);
+}
+
+/* Lit cited sentence highlight when receipt opens */
+.ds-sentence-lit {
+  background-color: var(--orange-soft);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 var(--orange);
+  padding: 1px 2px;
+  margin: -1px -2px;
+}
+
+/* Duotone treatment for Wikimedia Commons figures */
+.ds-duotone-frame {
+  position: relative;
+  border: 2px solid var(--ink);
+  background-color: var(--tan);
+  box-shadow: 3px 3px 0px var(--orange);
+  overflow: hidden;
+}
+
+.ds-duotone-img[data-duotone="true"] {
+  filter: grayscale(100%) contrast(1.08);
+  mix-blend-mode: multiply;
+}
+
+[data-theme="dark"] .ds-duotone-img[data-duotone="true"] {
+  filter: grayscale(100%) contrast(1.1);
+  mix-blend-mode: normal;
+}
+
+.ds-duotone-tint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, rgba(244, 160, 74, 0.34), rgba(239, 228, 208, 0.14));
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .ds-duotone-tint {
+  background: linear-gradient(155deg, rgba(244, 160, 74, 0.24), rgba(21, 17, 12, 0.25));
+  mix-blend-mode: soft-light;
+}
+
+/* Semantic badges */
+.ds-badge-sage {
+  border: 1.5px solid var(--sage);
+  background-color: var(--sage-soft);
+  color: var(--sage);
+}
+
+.ds-badge-clay {
+  border: 1.5px solid var(--clay);
+  background-color: var(--clay-soft);
+  color: var(--clay);
+}
+
+/* Animations */
 @keyframes jug-wave-drift {
-  0% {
-    transform: translateX(0px);
-  }
-  50% {
-    transform: translateX(-14px);
-  }
-  100% {
-    transform: translateX(0px);
-  }
+  0% { transform: translateX(0px); }
+  50% { transform: translateX(-14px); }
+  100% { transform: translateX(0px); }
 }
 
 @keyframes jug-wave-slosh {
-  0% {
-    transform: translateX(-14px) translateY(0px);
-  }
-  50% {
-    transform: translateX(0px) translateY(1.2px);
-  }
-  100% {
-    transform: translateX(-14px) translateY(0px);
-  }
+  0% { transform: translateX(-14px) translateY(0px); }
+  50% { transform: translateX(0px) translateY(1.4px); }
+  100% { transform: translateX(-14px) translateY(0px); }
 }
 
 .ds-jug-wave {
@@ -181,14 +401,7 @@
 }
 
 .ds-jug-wave-active {
-  animation: jug-wave-slosh 1.15s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ds-jug-wave,
-  .ds-jug-wave-active {
-    animation: none;
-  }
+  animation: jug-wave-slosh 1.05s ease-in-out infinite;
 }
 
 @keyframes receipt-panel-in {
@@ -216,12 +429,96 @@
 }
 
 .ds-drawer-slide-in {
-  animation: drawer-slide-in 190ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: drawer-slide-in 210ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes entity-slide-in {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+.ds-entity-slide-in {
+  animation: entity-slide-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes conflict-expand {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+.ds-conflict-card {
+  animation: conflict-expand 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ds-receipt-panel,
-  .ds-drawer-slide-in {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
+}
+
+/* Print / PDF Stylesheet: renders Folio articles cleanly with numbered footnotes */
+@media print {
+  @page {
+    margin: 0.75in;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  .no-print,
+  header,
+  nav,
+  aside[data-print-hide="true"],
+  [data-testid="reading-progress-bar"],
+  .ds-paper-grain {
+    display: none !important;
+  }
+
+  .print-only-footnotes {
+    display: block !important;
+    page-break-before: auto;
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 2px solid #000000;
+  }
+
+  .ds-headline,
+  .ds-headline-sm,
+  .ds-section-heading,
+  .ds-drop-cap::first-letter {
+    text-shadow: none !important;
+    color: #000000 !important;
+  }
+
+  .ds-article-prose,
+  .ds-article-lead {
+    max-width: 100% !important;
+    font-size: 11.5pt !important;
+    line-height: 1.5 !important;
+    color: #000000 !important;
+  }
+}
+
+.print-only-footnotes {
+  display: none;
 }

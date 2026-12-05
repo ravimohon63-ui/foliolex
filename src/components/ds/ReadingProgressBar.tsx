@@ -48,11 +48,11 @@ export function ReadingProgressBar({ contentKey }: ReadingProgressBarProps) {
       aria-valuemax={100}
       aria-valuenow={Math.round(progress * 100)}
       data-testid="reading-progress-bar"
-      className="pointer-events-none fixed top-0 right-0 left-0 z-50 h-[3px] bg-transparent"
+      className="no-print pointer-events-none fixed top-0 right-0 left-0 z-50 h-[3px] bg-transparent"
     >
       <div
         data-testid="reading-progress-fill"
-        className="h-full w-full origin-left bg-[#F4A04A] transition-transform duration-75 ease-out motion-reduce:transition-none"
+        className="h-full w-full origin-left bg-[var(--orange)] transition-transform duration-75 ease-out motion-reduce:transition-none"
         style={{ transform: `scaleX(${progress})` }}
       />
     </div>

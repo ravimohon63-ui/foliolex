@@ -8,7 +8,7 @@ import {
   isAllowedPaletteHex,
   normalizeSearchQuery,
   formatSearchStatus,
-} from './tokens';
+} from './tokens.ts';
 
 test('palette contains strictly the 4 specified colors', () => {
   assert.deepEqual(PALETTE, {

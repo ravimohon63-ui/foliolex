@@ -1,18 +1,39 @@
-import { useCallback, useEffect, useState } from 'react';
-import { normalizeSearchQuery } from './design-system/tokens';
-import { ArticlePage } from './components/ArticlePage';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { HomePage } from './components/HomePage';
-import { NotebookPage } from './components/NotebookPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { SearchCommand } from './components/ds/SearchCommand';
+import { normalizeSearchQuery } from './design-system/tokens';
 import {
-  buildArticleNoteHref,
+  buildArticleHref,
+  parseFolioLocation,
+  type FolioRoute,
+} from './utils/routing';
+import {
   generateNoteTiltDeg,
-  parseAppRoute,
   readStickyNotesFromStorage,
   writeStickyNotesToStorage,
   type StickyNote,
   type StickyNoteType,
 } from './utils/stickyNotes';
-import { buildSearchQueryString } from './utils/wikipediaParser';
+
+const ArticlePage = lazy(() =>
+  import('./components/ArticlePage').then((m) => ({ default: m.ArticlePage })),
+);
+const NotebookPage = lazy(() =>
+  import('./components/NotebookPage').then((m) => ({ default: m.NotebookPage })),
+);
+const AskPage = lazy(() =>
+  import('./components/AskPage').then((m) => ({ default: m.AskPage })),
+);
+const ComparePage = lazy(() =>
+  import('./components/ComparePage').then((m) => ({ default: m.ComparePage })),
+);
+const SearchResultsPage = lazy(() =>
+  import('./components/SearchResultsPage').then((m) => ({ default: m.SearchResultsPage })),
+);
+const SpecimensPage = lazy(() =>
+  import('./components/SpecimensPage').then((m) => ({ default: m.SpecimensPage })),
+);
 
 export interface CreateStickyNoteInput {
   articleTitle: string;
@@ -25,14 +46,52 @@ export interface CreateStickyNoteInput {
   endOffset: number;
 }
 
-export default function App() {
-  const initialRoute = parseAppRoute(window.location.search);
+function RouteFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-screen flex flex-col items-center justify-center bg-[var(--cream)] px-6 text-[var(--ink)]"
+    >
+      <div className="w-full max-w-xl space-y-4">
+        <div className="h-10 w-2/3 mx-auto rounded-lg bg-[var(--tan)] animate-pulse" />
+        <div className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
+        <div className="h-4 w-5/6 rounded bg-[var(--tan)] animate-pulse" />
+        <div className="h-4 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
+      </div>
+    </div>
+  );
+}
 
-  const [view, setView] = useState<'home' | 'article' | 'notebook'>(initialRoute.view);
-  const [query, setQuery] = useState(initialRoute.searchTerm);
-  const [activeSearchTerm, setActiveSearchTerm] = useState(initialRoute.searchTerm);
-  const [focusedNoteId, setFocusedNoteId] = useState(initialRoute.focusedNoteId);
-  const [lastArticleTerm, setLastArticleTerm] = useState(initialRoute.searchTerm);
+function runWithOptionalViewTransition(updateDom: () => void): void {
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => unknown;
+  };
+  if (!reducedMotion && typeof doc.startViewTransition === 'function') {
+    doc.startViewTransition(updateDom);
+  } else {
+    updateDom();
+  }
+}
+
+export default function App() {
+  const [route, setRoute] = useState<FolioRoute>(() => {
+    const parsed = parseFolioLocation(window.location.pathname, window.location.search);
+    if (parsed.canonicalRedirect) {
+      window.history.replaceState(null, '', parsed.canonicalRedirect);
+    }
+    return parsed.route;
+  });
+
+  const [homeQuery, setHomeQuery] = useState('');
+  const [lastArticleTerm, setLastArticleTerm] = useState(
+    route.view === 'article' ? route.searchTerm : '',
+  );
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const [notes, setNotes] = useState<StickyNote[]>(() =>
     readStickyNotesFromStorage(),
@@ -100,6 +159,16 @@ export default function App() {
     [updateAndPersistNotes],
   );
 
+  const handleUpdateNoteMeta = useCallback(
+    (noteId: string, patch: { collection?: string; tags?: string[] }) => {
+      const now = Date.now();
+      updateAndPersistNotes((prev) =>
+        prev.map((n) => (n.id === noteId ? { ...n, ...patch, updatedAt: now } : n)),
+      );
+    },
+    [updateAndPersistNotes],
+  );
+
   const handleDeleteNote = useCallback(
     (noteId: string) => {
       updateAndPersistNotes((prev) => prev.filter((n) => n.id !== noteId));
@@ -107,107 +176,169 @@ export default function App() {
     [updateAndPersistNotes],
   );
 
+  // Listen to browser back/forward navigation
   useEffect(() => {
     const handlePopState = () => {
-      const parsed = parseAppRoute(window.location.search);
-      setView(parsed.view);
-      setActiveSearchTerm(parsed.searchTerm);
-      setQuery(parsed.searchTerm);
-      setFocusedNoteId(parsed.focusedNoteId);
-      if (parsed.view === 'article' && parsed.searchTerm) {
-        setLastArticleTerm(parsed.searchTerm);
+      const parsed = parseFolioLocation(window.location.pathname, window.location.search);
+      setRoute(parsed.route);
+      if (parsed.route.view === 'article' && parsed.route.searchTerm) {
+        setLastArticleTerm(parsed.route.searchTerm);
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigateToArticle = (rawQuery: string, noteId = '') => {
-    const cleaned = normalizeSearchQuery(rawQuery);
-    if (!cleaned) {
-      return;
-    }
-    setView('article');
-    setQuery(cleaned);
-    setActiveSearchTerm(cleaned);
-    setLastArticleTerm(cleaned);
-    setFocusedNoteId(noteId);
-    const nextUrl = noteId
-      ? buildArticleNoteHref(cleaned, noteId)
-      : `${window.location.pathname}${buildSearchQueryString(cleaned)}`;
-    window.history.pushState({ view: 'article', q: cleaned, note: noteId }, '', nextUrl);
-    if (!noteId) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-  };
+  // Global Cmd/Ctrl+K shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
-  const navigateHome = () => {
-    setView('home');
-    setActiveSearchTerm('');
-    setQuery('');
-    setFocusedNoteId('');
-    setLastArticleTerm('');
-    window.history.pushState({ view: 'home' }, '', window.location.pathname);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  const navigateToHref = useCallback((href: string) => {
+    const targetUrl = new URL(href, window.location.origin);
+    const parsed = parseFolioLocation(targetUrl.pathname, targetUrl.search);
+    const finalHref = parsed.canonicalRedirect || `${targetUrl.pathname}${targetUrl.search}`;
 
-  const navigateToNotebook = () => {
-    if (view === 'article' && activeSearchTerm) {
-      setLastArticleTerm(activeSearchTerm);
-    }
-    setView('notebook');
-    setFocusedNoteId('');
-    window.history.pushState(
-      { view: 'notebook' },
-      '',
-      `${window.location.pathname}?view=notebook`,
-    );
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+    window.history.pushState(null, '', finalHref);
+    runWithOptionalViewTransition(() => {
+      setRoute(parsed.route);
+      if (parsed.route.view === 'article' && parsed.route.searchTerm) {
+        setLastArticleTerm(parsed.route.searchTerm);
+      }
+      if (!parsed.route.focusedNoteId) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    });
+  }, []);
 
-  const navigateBackFromNotebook = () => {
+  const navigateToArticle = useCallback(
+    (rawQuery: string, noteId = '') => {
+      const cleaned = normalizeSearchQuery(rawQuery);
+      if (!cleaned) return;
+      navigateToHref(buildArticleHref(cleaned, { noteId: noteId || undefined }));
+    },
+    [navigateToHref],
+  );
+
+  const navigateHome = useCallback(() => {
+    setHomeQuery('');
+    navigateToHref('/');
+  }, [navigateToHref]);
+
+  const navigateBackFromSubpage = useCallback(() => {
     if (lastArticleTerm) {
       navigateToArticle(lastArticleTerm);
-      return;
+    } else {
+      navigateHome();
     }
-    navigateHome();
-  };
+  }, [lastArticleTerm, navigateToArticle, navigateHome]);
 
-  if (view === 'notebook') {
-    return (
-      <NotebookPage
-        notes={notes}
-        onBack={navigateBackFromNotebook}
-        onOpenNoteSpot={(term, noteId) => navigateToArticle(term, noteId)}
-        onDeleteNote={handleDeleteNote}
-      />
+  let content: React.ReactNode = null;
+
+  if (route.view === 'article' && route.searchTerm) {
+    content = (
+      <Suspense fallback={<RouteFallback />}>
+        <ArticlePage
+          searchTerm={route.searchTerm}
+          initialDepth={route.depth}
+          focusedNoteId={route.focusedNoteId}
+          onConsumeFocusedNote={() =>
+            setRoute((prev) => ({ ...prev, focusedNoteId: '' }))
+          }
+          notes={notes}
+          onCreateNote={handleCreateNote}
+          onUpdateNoteBody={handleUpdateNoteBody}
+          onUpdateNoteType={handleUpdateNoteType}
+          onDeleteNote={handleDeleteNote}
+          onSearch={(nextTerm) => navigateToArticle(nextTerm)}
+          onBack={navigateHome}
+          onNavigate={navigateToHref}
+          onOpenCommandPalette={() => setCommandOpen(true)}
+        />
+      </Suspense>
     );
-  }
-
-  if (view === 'article' && activeSearchTerm) {
-    return (
-      <ArticlePage
-        searchTerm={activeSearchTerm}
-        focusedNoteId={focusedNoteId}
-        onConsumeFocusedNote={() => setFocusedNoteId('')}
-        notes={notes}
-        onCreateNote={handleCreateNote}
-        onUpdateNoteBody={handleUpdateNoteBody}
-        onUpdateNoteType={handleUpdateNoteType}
-        onDeleteNote={handleDeleteNote}
-        onSearch={(nextTerm) => navigateToArticle(nextTerm)}
-        onBack={navigateHome}
-        onOpenNotebook={navigateToNotebook}
+  } else if (route.view === 'notebook') {
+    content = (
+      <Suspense fallback={<RouteFallback />}>
+        <NotebookPage
+          notes={notes}
+          onBack={navigateBackFromSubpage}
+          onOpenNoteSpot={(term, noteId) => navigateToArticle(term, noteId)}
+          onDeleteNote={handleDeleteNote}
+          onUpdateNoteMeta={handleUpdateNoteMeta}
+          onNavigate={navigateToHref}
+        />
+      </Suspense>
+    );
+  } else if (route.view === 'ask') {
+    content = (
+      <Suspense fallback={<RouteFallback />}>
+        <AskPage
+          initialQuestion={route.searchTerm}
+          initialArticle={route.compareA}
+          onBack={navigateBackFromSubpage}
+          onNavigate={navigateToHref}
+          onOpenArticle={(title) => navigateToArticle(title)}
+        />
+      </Suspense>
+    );
+  } else if (route.view === 'compare') {
+    content = (
+      <Suspense fallback={<RouteFallback />}>
+        <ComparePage
+          initialA={route.compareA}
+          initialB={route.compareB}
+          onBack={navigateBackFromSubpage}
+          onNavigate={navigateToHref}
+          onOpenArticle={(title) => navigateToArticle(title)}
+        />
+      </Suspense>
+    );
+  } else if (route.view === 'search') {
+    content = (
+      <Suspense fallback={<RouteFallback />}>
+        <SearchResultsPage
+          initialQuery={route.searchTerm}
+          onBack={navigateBackFromSubpage}
+          onSearchArticle={(title) => navigateToArticle(title)}
+          onNavigate={navigateToHref}
+        />
+      </Suspense>
+    );
+  } else if (route.view === 'specimens') {
+    content = (
+      <Suspense fallback={<RouteFallback />}>
+        <SpecimensPage onBack={navigateBackFromSubpage} onNavigate={navigateToHref} />
+      </Suspense>
+    );
+  } else {
+    content = (
+      <HomePage
+        query={homeQuery}
+        onQueryChange={setHomeQuery}
+        onSearch={(term) => navigateToArticle(term)}
+        onNavigate={navigateToHref}
+        onOpenCommandPalette={() => setCommandOpen(true)}
+        notesCount={notes.length}
       />
     );
   }
 
   return (
-    <HomePage
-      query={query}
-      onQueryChange={setQuery}
-      onSearch={(term) => navigateToArticle(term)}
-      onOpenNotebook={navigateToNotebook}
-    />
+    <ErrorBoundary>
+      {content}
+      <SearchCommand
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        onNavigate={navigateToHref}
+      />
+    </ErrorBoundary>
   );
 }

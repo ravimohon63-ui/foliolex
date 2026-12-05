@@ -7,10 +7,38 @@ export interface ArticleBlock {
   sentences?: SentenceReceipt[];
 }
 
+export interface ArticleFigure {
+  src: string;
+  originalSrc: string;
+  alt: string;
+  caption: string;
+  attribution?: string;
+  width: number;
+  height: number;
+}
+
+export interface KeyFactRow {
+  propertyId: string;
+  label: string;
+  value: string;
+}
+
+export interface TimelineEvent {
+  id: string;
+  year: number;
+  dateLabel: string;
+  text: string;
+  paragraphIndex: number;
+}
+
 export interface WikipediaArticle {
   pageId: number;
   title: string;
   url: string;
+  description?: string;
+  wikidataId?: string;
+  leadImage?: ArticleFigure | null;
+  figures?: ArticleFigure[];
   blocks: ArticleBlock[];
 }
 
@@ -52,8 +80,10 @@ export function buildWikipediaTitleUrl(searchTerm: string): string {
     action: 'query',
     titles: searchTerm.trim(),
     redirects: '1',
-    prop: 'extracts|info|pageprops',
+    prop: 'extracts|info|pageprops|pageimages|description',
     inprop: 'url',
+    piprop: 'thumbnail|original',
+    pithumbsize: '900',
     explaintext: '1',
     exsectionformat: 'wiki',
     format: 'json',
@@ -161,7 +191,6 @@ export function parseWikipediaExtract(extract: string): ArticleBlock[] {
       continue;
     }
 
-    // Merge orphan punctuation-only fragments (e.g. standalone ".") onto the preceding paragraph
     if (/^[.,;:!?]+$/.test(cleanedLine)) {
       const prev = rawBlocks[rawBlocks.length - 1];
       if (prev && prev.type === 'paragraph' && !prev.text.endsWith(cleanedLine)) {
@@ -176,7 +205,6 @@ export function parseWikipediaExtract(extract: string): ArticleBlock[] {
     });
   }
 
-  // Prune empty headings (headings followed immediately by a heading of equal/higher level or end of article)
   const pruned: ArticleBlock[] = [];
   for (let i = 0; i < rawBlocks.length; i += 1) {
     const current = rawBlocks[i];
@@ -185,7 +213,6 @@ export function parseWikipediaExtract(extract: string): ArticleBlock[] {
       continue;
     }
 
-    // Look ahead to see if there is at least one paragraph before a heading of equal or higher priority (smaller/equal level)
     let hasParagraphInSection = false;
     const currentLevel = current.level ?? 2;
     for (let j = i + 1; j < rawBlocks.length; j += 1) {
@@ -212,9 +239,13 @@ interface RawWikiPage {
   title?: string;
   extract?: string;
   fullurl?: string;
+  description?: string;
   missing?: string | boolean;
+  thumbnail?: { source?: string; width?: number; height?: number };
+  original?: { source?: string; width?: number; height?: number };
   pageprops?: {
     disambiguation?: string;
+    wikibase_item?: string;
   };
 }
 
@@ -254,12 +285,29 @@ export function extractQueryOutcome(data: unknown): WikipediaLookupOutcome | nul
     return null;
   }
 
+  const thumb = page.thumbnail;
+  const leadImage: ArticleFigure | null =
+    thumb?.source && thumb.width && thumb.height
+      ? {
+          src: thumb.source,
+          originalSrc: page.original?.source || thumb.source,
+          alt: page.description || page.title,
+          caption: page.description || page.title,
+          attribution: 'Wikimedia Commons · CC BY-SA',
+          width: thumb.width,
+          height: thumb.height,
+        }
+      : null;
+
   return {
     kind: 'article',
     article: {
       pageId: page.pageid,
       title: page.title,
       url,
+      description: page.description,
+      wikidataId: page.pageprops?.wikibase_item,
+      leadImage,
       blocks,
     },
   };
@@ -275,6 +323,10 @@ interface RawRestSummary {
   title?: string;
   pageid?: number;
   extract?: string;
+  description?: string;
+  wikibase_item?: string;
+  thumbnail?: { source?: string; width?: number; height?: number };
+  originalimage?: { source?: string; width?: number; height?: number };
   content_urls?: {
     desktop?: {
       page?: string;
@@ -306,12 +358,29 @@ export function extractSummaryOutcome(data: unknown): WikipediaLookupOutcome | n
     return null;
   }
 
+  const thumb = summary.thumbnail;
+  const leadImage: ArticleFigure | null =
+    thumb?.source && thumb.width && thumb.height
+      ? {
+          src: thumb.source,
+          originalSrc: summary.originalimage?.source || thumb.source,
+          alt: summary.description || summary.title,
+          caption: summary.description || summary.title,
+          attribution: 'Wikimedia Commons · CC BY-SA',
+          width: thumb.width,
+          height: thumb.height,
+        }
+      : null;
+
   return {
     kind: 'article',
     article: {
       pageId: summary.pageid,
       title: summary.title,
       url,
+      description: summary.description,
+      wikidataId: summary.wikibase_item,
+      leadImage,
       blocks: [
         {
           type: 'paragraph',
