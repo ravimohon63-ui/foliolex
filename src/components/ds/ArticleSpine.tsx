@@ -86,12 +86,12 @@ export function ArticleSpine({
     <aside
       data-print-hide="true"
       aria-label="Article index and controls"
-      className="no-print hidden lg:block w-[232px] shrink-0"
+      className="no-print hidden lg:block lg:sticky lg:top-6 lg:self-start w-[232px] shrink-0"
     >
-      <div className="sticky top-6 max-h-[calc(100vh-3rem)] space-y-6 overflow-y-auto pr-2">
+      <div className="max-h-[calc(100vh-3rem)] space-y-6 overflow-y-auto pr-2">
         {/* Depth Instrument */}
-        <section className="border-b border-[var(--rule)] pb-5">
-          <p className="ds-eyebrow mb-2.5">Reading Depth</p>
+        <section className="border-b border-[var(--rule)] pb-6">
+          <p className="ds-eyebrow mb-2">Reading Depth</p>
           <DepthJugControl
             variant="spine"
             depth={depth}
@@ -118,9 +118,9 @@ export function ArticleSpine({
               <button
                 type="button"
                 onClick={onJumpToFirstConflict}
-                className="ds-badge-clay flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--clay)]"
+                className="ds-badge-clay flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-2 text-left transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--clay)]"
               >
-                <span className="inline-flex items-center gap-1.5 ds-mono text-[10.5px] font-bold uppercase tracking-[0.06em]">
+                <span className="inline-flex items-center gap-2 ds-mono text-[10.5px] font-bold uppercase tracking-[0.06em]">
                   <Scale className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
                     {conflictCount} {conflictCount === 1 ? 'Conflict' : 'Conflicts'}
@@ -134,8 +134,8 @@ export function ArticleSpine({
 
         {/* Scroll-Spy Index */}
         {numberedSections.length > 0 && (
-          <nav aria-label="Article table of contents" className="border-b border-[var(--rule)] pb-5">
-            <p className="ds-eyebrow mb-2.5">Contents</p>
+          <nav aria-label="Article table of contents" className="border-b border-[var(--rule)] pb-6">
+            <p className="ds-eyebrow mb-2">Contents</p>
             <ul className="space-y-1">
               {numberedSections.map((section) => {
                 const isActive = activeSectionId === section.id;
@@ -144,7 +144,7 @@ export function ArticleSpine({
                     <button
                       type="button"
                       onClick={() => onSelectSection(section.id)}
-                      className={`group flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
+                      className={`group flex w-full items-baseline gap-2 rounded-lg px-2 py-2 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
                         isActive
                           ? 'bg-[var(--cream-2)] font-bold text-[var(--ink)]'
                           : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -152,12 +152,12 @@ export function ArticleSpine({
                     >
                       <span
                         className={`ds-mono shrink-0 text-[10px] font-bold ${
-                          isActive ? 'text-[var(--orange)]' : 'text-[var(--ink-3)]'
+                          isActive ? 'text-[var(--orange-ink)]' : 'text-[var(--ink-3)]'
                         }`}
                       >
                         {section.numberLabel}
                       </span>
-                      <span className="font-['Archivo'] text-[12px] leading-snug line-clamp-2">
+                      <span className="ds-ui text-[12.5px] leading-snug line-clamp-2">
                         {section.title}
                       </span>
                     </button>
@@ -170,8 +170,8 @@ export function ArticleSpine({
 
         {/* Thread Graph Mini-View */}
         {linkedEntities.length > 0 && (
-          <section className="border-b border-[var(--rule)] pb-5">
-            <p className="ds-eyebrow mb-2.5 flex items-center gap-1.5">
+          <section className="border-b border-[var(--rule)] pb-6">
+            <p className="ds-eyebrow mb-2 flex items-center gap-2">
               <GitBranch className="h-3 w-3" aria-hidden="true" />
               <span>Thread Graph</span>
             </p>
@@ -181,7 +181,7 @@ export function ArticleSpine({
                   key={entity}
                   type="button"
                   onClick={() => onPeekEntity(entity)}
-                  className="rounded-full border border-[var(--rule)] bg-[var(--cream-2)] px-2.5 py-1 text-left font-['Archivo'] text-[11px] font-semibold text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                  className="rounded-md border border-[var(--rule)] bg-[var(--cream-2)] px-2 py-1 ds-ui text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--orange)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
                 >
                   {entity}
                 </button>
@@ -195,9 +195,9 @@ export function ArticleSpine({
           <button
             type="button"
             onClick={onOpenScopedAsk}
-            className="inline-flex items-center gap-2 rounded-xl border border-[var(--ink)] bg-[var(--cream-2)] px-3 py-2 text-left font-['Archivo'] text-[12px] font-bold text-[var(--ink)] shadow-[2px_2px_0_var(--orange)] hover:bg-[var(--cream-3)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+            className="ds-pill-sm w-full justify-start"
           >
-            <MessageSquareText className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" />
+            <MessageSquareText className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
             <span>Ask about this page</span>
           </button>
 
@@ -205,7 +205,7 @@ export function ArticleSpine({
             <button
               type="button"
               onClick={onToggleFocus}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--rule)] bg-[var(--cream-2)] px-2.5 py-1.5 font-['Archivo'] text-[11.5px] font-semibold text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+              className="ds-pill-sm flex-1"
             >
               <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Focus (F)</span>
@@ -213,7 +213,7 @@ export function ArticleSpine({
             <button
               type="button"
               onClick={onPrint}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--rule)] bg-[var(--cream-2)] px-2.5 py-1.5 font-['Archivo'] text-[11.5px] font-semibold text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+              className="ds-pill-sm flex-1"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Print</span>

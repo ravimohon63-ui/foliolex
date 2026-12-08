@@ -37,7 +37,10 @@ import {
   fetchWikipediaDisambiguationOptions,
   fetchWikipediaReceipts,
 } from '../services/wikipediaCitations';
-import { groupArticleIntoSections } from '../utils/articleSections';
+import {
+  assignFiguresToSections,
+  groupArticleIntoSections,
+} from '../utils/articleSections';
 import {
   buildTitleDepthCacheKey,
   computeBlocksContentHash,
@@ -94,6 +97,7 @@ import {
 import { ReadingProgressBar } from './ds/ReadingProgressBar';
 import { ReceiptRail, type RailTabMode } from './ds/ReceiptRail';
 import type { OpenReceiptItem } from './ds/ReceiptStub';
+import { RevealSection } from './ds/RevealSection';
 import { SearchBar } from './ds/SearchBar';
 import { ThemeToggle } from './ds/ThemeToggle';
 import { TimelinePanel } from './ds/TimelinePanel';
@@ -756,12 +760,6 @@ export function ArticlePage({
       return a.label.localeCompare(b.label);
     });
   }, [referencesById]);
-
-  // Compact header summary chips derived from Wikidata facts
-  const headerFacts = useMemo(() => {
-    const preferredIds = new Set(['P569', 'P570', 'P106', 'P27', 'P571', 'P17', 'P61', 'P101']);
-    return wikidataFacts.filter((f) => preferredIds.has(f.propertyId)).slice(0, 4);
-  }, [wikidataFacts]);
 
   // Open or focus receipt stub in the right rail WITHOUT moving page scroll
   const handleOpenReceipt = useCallback(
@@ -1536,7 +1534,7 @@ export function ArticlePage({
               className={`no-print inline-flex items-center justify-center align-super ml-[2px] mr-[2px] rounded px-1 py-[1px] ds-mono text-[10px] font-bold leading-none transition-transform duration-150 hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
                 isLit
                   ? 'border border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
-                  : 'border border-[var(--rule)] bg-[var(--cream-2)] text-[var(--orange)] hover:border-[var(--ink)] hover:bg-[var(--cream-3)]'
+                  : 'border border-[var(--rule)] bg-[var(--cream-2)] text-[var(--orange-ink)] hover:border-[var(--ink)] hover:bg-[var(--cream-3)]'
               }`}
             >
               [{labels[0]}
@@ -1561,7 +1559,10 @@ export function ArticlePage({
     return map;
   }, [verifiedConflicts]);
 
-  const inlineFigures = article?.figures ?? [];
+  const sectionFigures = useMemo(
+    () => assignFiguresToSections(sections, article?.leadImage, article?.figures ?? [], 700),
+    [sections, article?.leadImage, article?.figures],
+  );
 
   return (
     <div
@@ -1578,53 +1579,60 @@ export function ArticlePage({
 
       {/* Masthead (hidden in Focus mode) */}
       {!focusMode ? (
-        <header className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-3 px-5 pt-6 pb-4 sm:px-8 sm:pt-8 border-b border-[var(--rule-2)]">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <header className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-3 sm:gap-4 px-4 pt-5 pb-4 sm:px-8 border-b border-[var(--rule)]">
+          <div className="flex items-center gap-5 sm:gap-7">
             <a
               href="/"
               onClick={(e) => {
                 e.preventDefault();
                 onBack();
               }}
-              className="mr-1 inline-flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+              className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
             >
               <FolioLogoMark size={22} />
               <span className="ds-headline-sm text-[22px] leading-none">Folio</span>
             </a>
 
-            <PillButton onClick={onBack} className="min-h-[38px] px-3.5 text-[12px]">
-              <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-              <span className="hidden sm:inline">Home</span>
-            </PillButton>
+            <nav aria-label="Article navigation" className="flex items-center gap-5">
+              <button
+                type="button"
+                onClick={onBack}
+                className="ds-nav-link hidden sm:inline-flex"
+              >
+                <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>Home</span>
+              </button>
 
-            <PillButton
-              onClick={() => onNavigate('/notebook')}
-              className="min-h-[38px] px-3.5 text-[12px]"
-            >
-              <span>Notebook</span>
-              {notes.length > 0 && (
-                <span className="ds-mono text-[10.5px] text-[var(--orange)]">
-                  ({notes.length})
-                </span>
-              )}
-            </PillButton>
+              <button
+                type="button"
+                onClick={() => onNavigate('/notebook')}
+                className="ds-nav-link"
+              >
+                <span>Notebook</span>
+                {notes.length > 0 && (
+                  <span className="ds-mono text-[11px] font-semibold text-[var(--orange-ink)]">
+                    ({notes.length})
+                  </span>
+                )}
+              </button>
+            </nav>
           </div>
 
-          <div className="flex flex-1 items-center justify-end gap-2 sm:gap-2.5">
-            <SearchBar
-              inputRef={searchInputRef}
-              value={draftQuery}
-              onChange={setDraftQuery}
-              onSubmit={(next) => next.trim() && onSearch(next.trim())}
-              placeholder="Search articles… (/)"
-              className="w-full max-w-[260px] md:max-w-[300px]"
-            />
+          <SearchBar
+            inputRef={searchInputRef}
+            value={draftQuery}
+            onChange={setDraftQuery}
+            onSubmit={(next) => next.trim() && onSearch(next.trim())}
+            placeholder="Search articles… (/)"
+            className="order-3 w-full sm:order-none sm:ml-auto sm:w-[240px] md:w-[280px]"
+          />
 
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onOpenCommandPalette}
               aria-label="Open command palette"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] bg-[var(--cream-2)] px-3 py-1.5 ds-mono text-[11px] font-bold text-[var(--ink)] shadow-[0_3px_0_var(--orange)] hover:bg-[var(--cream-3)] cursor-pointer"
+              className="hidden md:inline-flex ds-pill-sm ds-mono text-[11px] text-[var(--ink-2)]"
             >
               <span>⌘K</span>
             </button>
@@ -1638,13 +1646,13 @@ export function ArticlePage({
               onOpenShortcuts={() => setShortcutsOpen(true)}
             />
 
-            <ThemeToggle compact className="hidden sm:inline-flex" />
+            <ThemeToggle compact />
           </div>
         </header>
       ) : (
         <div className="no-print fixed top-4 right-4 z-40">
-          <PillButton onClick={() => setFocusMode(false)} className="min-h-[36px] px-3.5 text-[12px]">
-            <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <PillButton onClick={() => setFocusMode(false)}>
+            <Minimize2 className="h-4 w-4" aria-hidden="true" />
             <span>Exit Focus (F)</span>
           </PillButton>
         </div>
@@ -1652,7 +1660,7 @@ export function ArticlePage({
 
       {/* Tablet / Mobile compact utility ribbon (< lg for Depth, < xl for Receipts & Notes) */}
       {status === 'success' && article && !focusMode && (
-        <div className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-3 px-5 pt-4 lg:px-8 xl:hidden">
+        <div className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-4 px-4 pt-4 sm:px-8 xl:hidden">
           <div className="lg:hidden">
             <DepthJugControl
               variant="inline"
@@ -1669,16 +1677,16 @@ export function ArticlePage({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 setRailMode('receipts');
                 setIsMobileRailOpen(true);
               }}
-              className="ds-pill-button min-h-[36px] px-3.5 py-1 text-[12px]"
+              className="ds-pill-sm"
             >
-              <FileText className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" />
+              <FileText className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
               <span>Receipts ({openReceipts.length})</span>
             </button>
 
@@ -1688,7 +1696,7 @@ export function ArticlePage({
                 setRailMode('sources');
                 setIsMobileRailOpen(true);
               }}
-              className="ds-pill-button min-h-[36px] px-3.5 py-1 text-[12px]"
+              className="ds-pill-sm"
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sources ({orderedFootnoteRefs.length})</span>
@@ -1700,7 +1708,7 @@ export function ArticlePage({
                 setRailMode('notes');
                 setIsMobileRailOpen(true);
               }}
-              className="ds-pill-button min-h-[36px] px-3.5 py-1 text-[12px]"
+              className="ds-pill-sm"
             >
               <NoteIcon className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Notes ({articleNotes.length})</span>
@@ -1710,7 +1718,7 @@ export function ArticlePage({
       )}
 
       {/* Main Three-Column Editorial Spread */}
-      <main className="mx-auto w-full max-w-[1380px] flex-1 px-5 pt-6 pb-20 sm:px-8 sm:pt-10">
+      <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8 sm:pb-20">
         {status === 'loading' && (
           <div
             role="status"
@@ -1723,7 +1731,7 @@ export function ArticlePage({
               data-skeleton-headline="true"
               className="mb-8 h-14 w-3/4 rounded-lg bg-[var(--tan)] animate-pulse sm:h-16"
             />
-            <div className="mb-10 h-[2px] w-14 bg-[var(--rule)]" />
+            <div className="mb-8 h-[2px] w-14 bg-[var(--rule)]" />
             <div className="w-full space-y-4">
               <div data-skeleton-line="true" className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
               <div data-skeleton-line="true" className="h-4 w-11/12 rounded bg-[var(--tan)] animate-pulse" />
@@ -1736,14 +1744,14 @@ export function ArticlePage({
 
         {status === 'not-found' && (
           <section className="mx-auto max-w-2xl py-12 text-center">
-            <Headline className="mb-6 text-center text-balance">
+            <Headline align="center" className="mb-6 text-balance">
               We couldn&rsquo;t find that.
             </Headline>
 
             {suggestedTitles.length > 0 && (
-              <div className="mb-8 flex flex-col items-center gap-3">
+              <div className="mb-8 flex flex-col items-center gap-4">
                 <p className="ds-label text-[var(--ink-2)]">Did you mean</p>
-                <div className="flex flex-wrap justify-center gap-3">
+                <div className="flex flex-wrap justify-center gap-2">
                   {suggestedTitles.map((title) => (
                     <PillButton key={title} onClick={() => onSearch(title)}>
                       {title}
@@ -1766,7 +1774,7 @@ export function ArticlePage({
 
         {status === 'error' && (
           <section className="mx-auto max-w-2xl py-12 text-center">
-            <Headline className="mb-8 text-center text-balance">
+            <Headline align="center" className="mb-8 text-balance">
               Something went wrong
             </Headline>
             <PillButton onClick={() => setReloadToken((n) => n + 1)}>Retry</PillButton>
@@ -1776,12 +1784,13 @@ export function ArticlePage({
         {status === 'disambiguation' && disambiguation && (
           <section aria-labelledby="disambiguation-headline" className="mx-auto max-w-2xl py-4">
             <header className="mb-10 text-center sm:mb-12">
-              <h1
+              <Headline
                 id="disambiguation-headline"
-                className="ds-headline text-5xl text-balance sm:text-6xl md:text-7xl"
+                align="center"
+                sizeClassName="text-5xl text-balance sm:text-6xl md:text-7xl"
               >
                 {disambiguation.title}
-              </h1>
+              </Headline>
               <div aria-hidden="true" className="mx-auto mt-8 h-[2px] w-14 bg-[var(--rule)]" />
             </header>
 
@@ -1789,7 +1798,7 @@ export function ArticlePage({
               {disambiguation.title} may refer to:
             </p>
 
-            <ul className="flex flex-wrap justify-center gap-3">
+            <ul className="flex flex-wrap justify-center gap-2">
               {disambiguation.options.map((opt) => (
                 <li key={opt.title}>
                   <PillButton onClick={() => onSearch(opt.title)} title={opt.description}>
@@ -1843,15 +1852,15 @@ export function ArticlePage({
             <div
               ref={articleLayoutRef}
               className={`ds-reader-surface relative min-w-0 flex-1 ${
-                focusMode ? 'mx-auto max-w-[72ch]' : 'max-w-[66ch]'
+                focusMode ? 'mx-auto max-w-[68ch]' : 'max-w-[68ch]'
               }`}
               data-reader-font={readerPrefs.font}
               data-reader-size={readerPrefs.size}
               data-reader-leading={readerPrefs.leading}
             >
               <article aria-labelledby="article-headline" aria-busy={isRewriting}>
-                <header className="mb-8 border-b-2 border-[var(--ink)] pb-7 sm:mb-10">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <header className="mb-8 border-b border-[var(--rule-strong)] pb-6 sm:mb-10 sm:pb-8">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <span className="ds-eyebrow">
                       {citationStats.totalSentences > 0
                         ? `${citationStats.sourcedSentences} / ${citationStats.totalSentences} sentences receipted`
@@ -1863,9 +1872,9 @@ export function ArticlePage({
                         <button
                           type="button"
                           onClick={handleJumpToFirstConflict}
-                          className="ds-badge-clay inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ds-mono text-[10px] font-bold uppercase tracking-[0.06em] cursor-pointer"
+                          className="ds-pill-sm ds-badge-clay ds-mono text-[10.5px] uppercase tracking-[0.06em]"
                         >
-                          <Scale className="h-3 w-3" aria-hidden="true" />
+                          <Scale className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Contested ({verifiedConflicts.length})</span>
                         </button>
                       )}
@@ -1873,40 +1882,27 @@ export function ArticlePage({
                       <button
                         type="button"
                         onClick={() => onNavigate(buildCompareHref(article.title, ''))}
-                        className="inline-flex items-center gap-1 rounded-full border border-[var(--rule)] bg-[var(--cream-2)] px-2.5 py-0.5 ds-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] cursor-pointer"
+                        className="ds-pill-sm ds-mono text-[10.5px] uppercase tracking-[0.06em]"
                       >
-                        <GitCompareArrows className="h-3 w-3 text-[var(--orange)]" aria-hidden="true" />
+                        <GitCompareArrows className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
                         <span>Compare</span>
                       </button>
                     </div>
                   </div>
 
-                  <h1
+                  <Headline
+                    key={article.title}
                     id="article-headline"
-                    className="ds-headline text-[44px] sm:text-[62px] md:text-[72px] text-balance"
+                    align="left"
+                    sizeClassName="text-[40px] sm:text-[56px] md:text-[64px] text-balance"
                   >
                     {article.title}
-                  </h1>
+                  </Headline>
 
                   {article.description && (
-                    <p className="mt-3 font-['Newsreader'] text-[18px] italic leading-snug text-[var(--ink-2)]">
+                    <p className="mt-4 ds-serif text-[19px] italic leading-snug text-[var(--ink-2)]">
                       {article.description}
                     </p>
-                  )}
-
-                  {headerFacts.length > 0 && (
-                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]">
-                      {headerFacts.map((fact) => (
-                        <span key={fact.propertyId} className="inline-flex items-baseline gap-1.5">
-                          <span className="ds-mono text-[10px] uppercase tracking-[0.08em] text-[var(--ink-3)]">
-                            {fact.label}:
-                          </span>
-                          <span className="font-['Archivo'] font-semibold text-[var(--ink)]">
-                            {fact.value}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
                   )}
 
                   <div className="no-print mt-4 flex flex-wrap items-center gap-2 lg:hidden">
@@ -1917,16 +1913,13 @@ export function ArticlePage({
                     <button
                       type="button"
                       onClick={() => setFocusMode((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--cream-2)] px-3 py-1 ds-mono text-[11px] font-semibold cursor-pointer"
+                      className="ds-pill-sm"
                     >
-                      <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Focus</span>
                     </button>
                   </div>
                 </header>
-
-                {/* Lead Image (Wikimedia Commons Duotone, reserved aspect ratio) */}
-                {article.leadImage && <DuotoneFigure figure={article.leadImage} priority />}
 
                 {/* Wikidata Key Facts Table */}
                 {!focusMode && (
@@ -1934,7 +1927,7 @@ export function ArticlePage({
                     facts={wikidataFacts}
                     wikidataId={article.wikidataId}
                     loading={loadingFacts}
-                    className="my-7"
+                    className="my-8"
                   />
                 )}
 
@@ -1955,13 +1948,12 @@ export function ArticlePage({
                         (b) => b.type === 'paragraph',
                       );
                       const isNumberedSection = Boolean(section.numberLabel && section.title);
-                      const sectionFigure =
-                        sectionIdx > 0 && sectionIdx - 1 < inlineFigures.length
-                          ? inlineFigures[sectionIdx - 1]
-                          : null;
+                      const assignedFigure = sectionFigures[sectionIdx] ?? null;
+
+                      const SectionWrapper = sectionIdx > 0 ? RevealSection : 'section';
 
                       return (
-                        <section
+                        <SectionWrapper
                           key={`${committedDepth}-${section.id}-${sectionIdx}`}
                           id={isNumberedSection ? section.id : undefined}
                           aria-labelledby={
@@ -1971,13 +1963,13 @@ export function ArticlePage({
                             isNumberedSection
                               ? sectionIdx === 0
                                 ? 'pt-2 scroll-mt-8'
-                                : 'mt-14 border-t border-[var(--rule)] pt-9 scroll-mt-8 sm:mt-16 sm:pt-11'
+                                : 'mt-12 border-t border-[var(--rule)] pt-8 scroll-mt-8 sm:mt-16 sm:pt-10'
                               : ''
                           }
                         >
                           {isNumberedSection && (
-                            <div className="mb-5">
-                              <span className="ds-eyebrow mb-1.5 block">
+                            <div className="mb-4">
+                              <span className="ds-eyebrow mb-2 block">
                                 {section.numberLabel} / SECTION
                               </span>
                               <h2 id={`${section.id}-heading`} className="ds-section-heading">
@@ -1986,16 +1978,45 @@ export function ArticlePage({
                             </div>
                           )}
 
-                          {sectionFigure && <DuotoneFigure figure={sectionFigure} />}
+                          <div className="flex flex-col md:block md:flow-root">
+                            {assignedFigure && (
+                              <DuotoneFigure
+                                figure={assignedFigure.figure}
+                                float={assignedFigure.float}
+                                priority={assignedFigure.isLead}
+                                className="order-2 md:order-none"
+                              />
+                            )}
 
-                          <div className="[&>p+p]:mt-[1.2em] [&>div+p]:mt-[1.2em] [&>h3+p]:mt-3 [&>h4+p]:mt-2.5 [&>p+h3]:mt-7 [&>p+h4]:mt-6">
                             {section.blocks.map((block, blockIdx) => {
+                              const prevBlock = blockIdx > 0 ? section.blocks[blockIdx - 1] : null;
+                              const isPreOrFirstParagraph =
+                                firstParagraphIdx === -1 || blockIdx <= firstParagraphIdx;
+                              const orderClass = assignedFigure
+                                ? isPreOrFirstParagraph
+                                  ? 'order-1 md:order-none'
+                                  : 'order-3 md:order-none'
+                                : '';
+                              const immediatelyFollowsMobilePlate =
+                                Boolean(assignedFigure) &&
+                                firstParagraphIdx !== -1 &&
+                                blockIdx === firstParagraphIdx + 1;
+
                               if (block.type === 'heading') {
+                                const headingMargin =
+                                  blockIdx === 0
+                                    ? ''
+                                    : immediatelyFollowsMobilePlate
+                                      ? 'mt-1 md:mt-7'
+                                      : block.level === 3
+                                        ? 'mt-7'
+                                        : 'mt-6';
+
                                 if (block.level === 3) {
                                   return (
                                     <h3
                                       key={`${committedDepth}-${sectionIdx}-h3-${blockIdx}`}
-                                      className="ds-article-heading pt-2 text-[21px] sm:text-[22px]"
+                                      className={`ds-article-heading pt-2 text-[21px] sm:text-[22px] ${headingMargin} ${orderClass}`.trim()}
                                     >
                                       {block.text}
                                     </h3>
@@ -2004,7 +2025,7 @@ export function ArticlePage({
                                 return (
                                   <h4
                                     key={`${committedDepth}-${sectionIdx}-h4-${blockIdx}`}
-                                    className="ds-article-heading pt-1 text-[18px]"
+                                    className={`ds-article-heading pt-1 text-[18px] ${headingMargin} ${orderClass}`.trim()}
                                   >
                                     {block.text}
                                   </h4>
@@ -2021,6 +2042,20 @@ export function ArticlePage({
 
                               const isFirstSectionParagraph =
                                 isNumberedSection && blockIdx === firstParagraphIdx;
+
+                              let paraMarginClass = '';
+                              if (blockIdx > 0) {
+                                if (immediatelyFollowsMobilePlate) {
+                                  paraMarginClass =
+                                    prevBlock?.type === 'heading'
+                                      ? 'mt-0 md:mt-3'
+                                      : 'mt-0 md:mt-[1.2em]';
+                                } else if (prevBlock?.type === 'heading') {
+                                  paraMarginClass = prevBlock.level === 3 ? 'mt-3' : 'mt-2.5';
+                                } else {
+                                  paraMarginClass = 'mt-[1.2em]';
+                                }
+                              }
 
                               // Check if any verified ConflictCard attaches to a sentence inside this paragraph
                               const attachedConflicts: Array<{
@@ -2042,7 +2077,7 @@ export function ArticlePage({
                               }
 
                               const renderedParagraph = isArticleLead ? (
-                                <div className="mb-8">
+                                <div className="mb-2 md:mb-6">
                                   <div aria-hidden="true" className="mb-4 h-[3px] w-12 bg-[var(--orange)]" />
                                   <p
                                     data-note-paragraph-index={currentParagraphIdx}
@@ -2070,16 +2105,24 @@ export function ArticlePage({
                                 </p>
                               );
 
+                              const wrapClasses = `${paraMarginClass} ${orderClass}`.trim() || undefined;
+
                               if (attachedConflicts.length === 0) {
                                 return (
-                                  <div key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}>
+                                  <div
+                                    key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}
+                                    className={wrapClasses}
+                                  >
                                     {renderedParagraph}
                                   </div>
                                 );
                               }
 
                               return (
-                                <div key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}>
+                                <div
+                                  key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}
+                                  className={wrapClasses}
+                                >
                                   {renderedParagraph}
                                   {attachedConflicts.map((item) => {
                                     const domId = `conflict-${renderedConflictIdx}`;
@@ -2100,7 +2143,7 @@ export function ArticlePage({
                               );
                             })}
                           </div>
-                        </section>
+                        </SectionWrapper>
                       );
                     });
                   })()}
@@ -2111,7 +2154,7 @@ export function ArticlePage({
                     role="status"
                     aria-live="polite"
                     aria-label="Loading rest of article"
-                    className="mt-8 space-y-3.5"
+                    className="mt-8 space-y-4"
                   >
                     <span className="sr-only">Loading remaining article sections</span>
                     <div className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
@@ -2134,19 +2177,19 @@ export function ArticlePage({
                   <TimelinePanel
                     events={timelineEvents}
                     onJumpToParagraph={handleJumpToParagraph}
-                    className="mt-10"
+                    className="mt-12"
                   />
                 )}
 
                 {/* Scoped Follow-up Ask inside the article */}
                 {!focusMode && (
-                  <section
+                  <RevealSection
                     id="scoped-ask-box"
                     aria-label={`Ask a question about ${article.title}`}
-                    className="no-print mt-10 rounded-2xl border-2 border-[var(--ink)] bg-[var(--cream-2)] p-5 shadow-[3px_3px_0_var(--orange)]"
+                    className="ds-card-riso no-print mt-12 p-4 sm:p-6"
                   >
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <span className="ds-eyebrow flex items-center gap-1.5">
+                    <div className="mb-4 flex items-center justify-between gap-2">
+                      <span className="ds-eyebrow flex items-center gap-2">
                         <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Ask about {article.title} · Scoped with Receipts</span>
                       </span>
@@ -2173,34 +2216,34 @@ export function ArticlePage({
                         onChange={(e) => setScopedAskInput(e.target.value)}
                         placeholder={`Ask a specific question grounded in this article…`}
                         aria-label={`Ask a question about ${article.title}`}
-                        className="flex-1 min-w-[200px] rounded-full border-2 border-[var(--ink)] bg-[var(--cream-3)] px-4 py-2 font-['Archivo'] text-[13.5px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none focus:ring-2 focus:ring-[var(--orange)]"
+                        className="w-full min-w-0 sm:w-auto sm:flex-1 rounded-full border border-[var(--rule-strong)] bg-[var(--cream-3)] px-4 py-2 ds-ui text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--orange)] focus:outline-none focus:ring-2 focus:ring-[var(--orange-soft)]"
                       />
                       <button
                         type="submit"
                         disabled={scopedAskLoading || !scopedAskInput.trim()}
-                        className="ds-pill-button min-h-[40px] px-4 py-1.5 text-[12.5px] disabled:opacity-50"
+                        className="ds-pill-button shrink-0 disabled:opacity-50"
                       >
-                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Send className="h-4 w-4" aria-hidden="true" />
                         <span>{scopedAskLoading ? 'Checking…' : 'Ask'}</span>
                       </button>
                     </form>
 
                     {scopedAskError && (
-                      <p className="mt-3 font-['Archivo'] text-[13px] font-semibold text-[var(--clay)]">
+                      <p className="mt-4 ds-ui text-[13px] font-semibold text-[var(--clay)]">
                         {scopedAskError}
                       </p>
                     )}
 
                     {scopedAskResult && (
-                      <div className="mt-4 border-t border-[var(--rule)] pt-3.5">
+                      <div className="mt-4 border-t border-[var(--rule)] pt-4">
                         {!scopedAskResult.answerable ||
                         scopedAskResult.answerSentences.length === 0 ? (
-                          <p className="font-['Newsreader'] text-[16px] text-[var(--ink-2)]">
+                          <p className="ds-serif text-[16px] text-[var(--ink-2)]">
                             {scopedAskResult.reason ||
                               'The cited sources on this page do not directly confirm an answer to that question.'}
                           </p>
                         ) : (
-                          <div className="space-y-2 font-['Newsreader'] text-[16.5px] leading-relaxed text-[var(--ink)]">
+                          <div className="space-y-2 ds-serif text-[16.5px] leading-relaxed text-[var(--ink)]">
                             <p>
                               {scopedAskResult.answerSentences.map((s, idx) => (
                                 <span key={`ask-s-${idx}`}>
@@ -2216,7 +2259,7 @@ export function ArticlePage({
                                           s.refIds,
                                         )
                                       }
-                                      className="ml-1 inline-flex items-center rounded border border-[var(--ink)] bg-[var(--cream-3)] px-1 py-[1px] ds-mono text-[10px] font-bold text-[var(--orange)] align-super cursor-pointer"
+                                      className="ml-1 inline-flex items-center rounded border border-[var(--rule-strong)] bg-[var(--cream-3)] px-1 py-[1px] ds-mono text-[10px] font-bold text-[var(--orange-ink)] align-super cursor-pointer"
                                     >
                                       [{s.refIds.map((r) => referencesById[r]?.label || r).join(',')}]
                                     </button>
@@ -2228,16 +2271,16 @@ export function ArticlePage({
                         )}
                       </div>
                     )}
-                  </section>
+                  </RevealSection>
                 )}
 
                 {/* Print / PDF Numbered Footnotes (hidden on screen, rendered on print) */}
                 {orderedFootnoteRefs.length > 0 && (
                   <section className="print-only-footnotes" aria-label="Printed citations">
-                    <h2 className="font-['Newsreader'] text-[16pt] font-bold mb-3">
+                    <h2 className="ds-serif text-[16pt] font-bold mb-4">
                       Sources &amp; Citations — {article.title}
                     </h2>
-                    <ol className="space-y-1.5 text-[9.5pt] leading-snug">
+                    <ol className="space-y-2 text-[9.5pt] leading-snug">
                       {orderedFootnoteRefs.map((ref) => (
                         <li key={`print-fn-${ref.id}`}>
                           <strong>[{ref.label}]</strong> {ref.text}
@@ -2248,7 +2291,7 @@ export function ArticlePage({
                   </section>
                 )}
 
-                <footer className="mt-14 border-t border-[var(--rule)] pt-7 text-center">
+                <footer className="mt-12 border-t border-[var(--rule)] pt-8 text-center">
                   <p className="ds-label text-[var(--ink-2)] leading-relaxed">
                     Text adapted from Wikipedia (
                     <a
@@ -2314,12 +2357,12 @@ export function ArticlePage({
             left: `${hoveredCitation.x}px`,
             top: `${hoveredCitation.y}px`,
           }}
-          className="no-print pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full max-w-[280px] rounded-xl border-2 border-[var(--ink)] bg-[var(--cream-3)] px-3 py-2 text-left shadow-[3px_3px_0_var(--orange)]"
+          className="no-print pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full max-w-[280px] rounded-xl border border-[var(--rule-strong)] bg-[var(--cream-3)] px-3.5 py-2.5 text-left shadow-[var(--surface-shadow-hover)]"
         >
-          <p className="ds-mono text-[9.5px] font-bold uppercase tracking-[0.08em] text-[var(--orange)]">
+          <p className="ds-mono text-[9.5px] font-bold uppercase tracking-[0.08em] text-[var(--orange-ink)]">
             {hoveredCitation.meta}
           </p>
-          <p className="mt-0.5 font-['Archivo'] text-[11px] leading-snug text-[var(--ink)]">
+          <p className="mt-1 ds-ui text-[11.5px] leading-snug text-[var(--ink)]">
             {hoveredCitation.text}
           </p>
         </div>
@@ -2336,7 +2379,7 @@ export function ArticlePage({
           }}
           onMouseDown={(event) => event.preventDefault()}
           onClick={handlePinSelectedNote}
-          className="no-print fixed z-40 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] bg-[var(--cream-3)] px-3.5 py-1.5 font-['Archivo'] text-[12px] font-bold leading-none text-[var(--ink)] shadow-[2px_2px_0_var(--orange)] transition-transform duration-100 hover:scale-[1.03] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+          className="ds-pill-sm no-print fixed z-40 -translate-x-1/2 bg-[var(--cream-3)]"
         >
           <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--orange)]" />
           <span>Pin a note</span>

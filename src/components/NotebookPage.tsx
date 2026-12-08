@@ -23,6 +23,7 @@ import { Colophon } from './ds/Colophon';
 import { FolioLogoMark } from './ds/FolioLogoMark';
 import { Headline } from './ds/Headline';
 import { PillButton } from './ds/PillButton';
+import { RevealSection } from './ds/RevealSection';
 import { ThemeToggle } from './ds/ThemeToggle';
 
 interface NotebookPageProps {
@@ -143,20 +144,20 @@ export function NotebookPage({
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--cream)] text-[var(--ink)]">
-      <header className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3 px-6 pt-7 pb-4 sm:px-10 sm:pt-9">
-        <div className="flex items-center gap-3">
+      <header className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-4 border-b border-[var(--rule)] px-4 py-5 sm:px-8">
+        <div className="flex items-center gap-6">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)] cursor-pointer"
+            className="inline-flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)] cursor-pointer"
           >
             <FolioLogoMark size={22} />
             <span className="ds-headline-sm text-[22px]">Folio</span>
           </button>
-          <PillButton onClick={onBack} className="min-h-[36px] px-3 text-[12px]">
+          <button type="button" onClick={onBack} className="ds-nav-link">
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-            <span>Back</span>
-          </PillButton>
+            <span>Home</span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -195,10 +196,12 @@ export function NotebookPage({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-6 pt-6 pb-20 sm:px-10 sm:pt-10">
+      <main className="mx-auto w-full max-w-[1024px] flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8 sm:pb-20">
         <div className="mb-8 text-center">
           <span className="ds-eyebrow">Notebook 2.0 · Collections &amp; Exports</span>
-          <Headline className="mt-2 text-center">Notebook</Headline>
+          <Headline align="center" className="mt-2">
+            Notebook
+          </Headline>
         </div>
 
         {notes.length > 0 && (
@@ -207,7 +210,7 @@ export function NotebookPage({
             className="mb-10 flex flex-col gap-4"
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="ds-search-shell w-full px-4 gap-2.5 sm:max-w-xs">
+              <div className="ds-search-shell w-full px-4 gap-2 sm:max-w-xs">
                 <Search
                   aria-hidden="true"
                   className="h-4 w-4 shrink-0 text-[var(--ink)]"
@@ -219,7 +222,7 @@ export function NotebookPage({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search notes, quotes, tags…"
                   aria-label="Search notes"
-                  className="w-full min-w-0 bg-transparent font-['Archivo'] text-[13px] font-semibold leading-tight text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                  className="w-full min-w-0 bg-transparent ds-ui text-[13px] font-medium leading-tight text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
                 />
                 {searchQuery && (
                   <button
@@ -241,12 +244,9 @@ export function NotebookPage({
                 <button
                   type="button"
                   aria-pressed={activeType === 'all'}
+                  data-active={activeType === 'all'}
                   onClick={() => setActiveType('all')}
-                  className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] px-3.5 py-1.5 font-['Archivo'] text-[12px] font-bold leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-                    activeType === 'all'
-                      ? 'bg-[var(--ink)] text-[var(--cream)]'
-                      : 'bg-[var(--cream-2)] text-[var(--ink)] hover:bg-[var(--tan)]'
-                  }`}
+                  className="ds-pill-sm"
                 >
                   All
                 </button>
@@ -258,14 +258,11 @@ export function NotebookPage({
                       key={spec.id}
                       type="button"
                       aria-pressed={isSelected}
+                      data-active={isSelected}
                       onClick={() =>
                         setActiveType((prev) => (prev === spec.id ? 'all' : spec.id))
                       }
-                      className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] px-3.5 py-1.5 font-['Archivo'] text-[12px] font-bold leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-                        isSelected
-                          ? 'bg-[var(--ink)] text-[var(--cream)]'
-                          : 'bg-[var(--cream-2)] text-[var(--ink)] hover:bg-[var(--tan)]'
-                      }`}
+                      className="ds-pill-sm"
                     >
                       <span
                         aria-hidden="true"
@@ -281,18 +278,15 @@ export function NotebookPage({
 
             {collections.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="ds-mono flex items-center gap-1 text-[10px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
-                  <Folder className="h-3 w-3" aria-hidden="true" />
+                <span className="ds-mono flex items-center gap-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
+                  <Folder className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Collections:</span>
                 </span>
                 <button
                   type="button"
+                  data-active={activeCollection === 'all'}
                   onClick={() => setActiveCollection('all')}
-                  className={`rounded-full border px-2.5 py-0.5 ds-mono text-[10.5px] font-semibold cursor-pointer ${
-                    activeCollection === 'all'
-                      ? 'border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
-                      : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink-2)]'
-                  }`}
+                  className="ds-pill-sm"
                 >
                   All
                 </button>
@@ -300,12 +294,9 @@ export function NotebookPage({
                   <button
                     key={col}
                     type="button"
+                    data-active={activeCollection === col}
                     onClick={() => setActiveCollection(col)}
-                    className={`rounded-full border px-2.5 py-0.5 ds-mono text-[10.5px] font-semibold cursor-pointer ${
-                      activeCollection === col
-                        ? 'border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
-                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink-2)]'
-                    }`}
+                    className="ds-pill-sm"
                   >
                     {col}
                   </button>
@@ -320,13 +311,13 @@ export function NotebookPage({
             <p className="ds-article-prose mx-auto text-[var(--ink-2)]">
               No notes pinned yet.
             </p>
-            <p className="mt-2 font-['Archivo'] text-[14px] font-medium text-[var(--ink-3)]">
+            <p className="mt-2 ds-ui text-[14px] font-medium text-[var(--ink-3)]">
               Select any text inside an article to pin a sticky note.
             </p>
           </section>
         ) : groups.length === 0 ? (
           <section className="py-12 text-center">
-            <p className="ds-article-prose mx-auto mb-5 text-[var(--ink-2)]">
+            <p className="ds-article-prose mx-auto mb-6 text-[var(--ink-2)]">
               No matching notes.
             </p>
             <PillButton
@@ -340,20 +331,20 @@ export function NotebookPage({
             </PillButton>
           </section>
         ) : (
-          <div className="space-y-14">
+          <div className="space-y-12">
             {groups.map((group) => (
-              <section
+              <RevealSection
                 key={group.articleTitle}
                 aria-labelledby={`notebook-group-${group.articleTitle}`}
               >
-                <div className="mb-5 flex items-baseline justify-between gap-4 border-b border-[var(--rule)] pb-3">
+                <div className="mb-6 flex items-baseline justify-between gap-4 border-b border-[var(--rule)] pb-4">
                   <h2
                     id={`notebook-group-${group.articleTitle}`}
                     className="ds-section-heading"
                   >
                     {group.articleTitle}
                   </h2>
-                  <span className="ds-mono text-[11px] font-bold text-[var(--ink-3)] tabular-nums">
+                  <span className="ds-mono text-[11px] font-bold text-[var(--ink-3)] tabular-nums shrink-0">
                     {group.notes.length} {group.notes.length === 1 ? 'note' : 'notes'}
                   </span>
                 </div>
@@ -370,21 +361,21 @@ export function NotebookPage({
                     return (
                       <li
                         key={note.id}
-                        className="rounded-2xl border-2 border-[var(--ink)] bg-[var(--cream-2)] p-5 shadow-[4px_4px_0_var(--orange)]"
+                        className="ds-card-riso p-4 sm:p-6"
                       >
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-2 font-['Archivo'] text-[12px] font-bold text-[var(--ink-2)]">
+                            <span className="inline-flex items-center gap-2 ds-ui text-[12px] font-bold text-[var(--ink-2)]">
                               <span
                                 aria-hidden="true"
                                 style={{ backgroundColor: typeSpec.dotColor }}
-                                className="h-3 w-3 rounded-full border border-[var(--ink)]"
+                                className="h-3 w-3 rounded-full border border-[var(--rule-strong)]"
                               />
                               <span>{typeSpec.label}</span>
                             </span>
 
                             {note.collection && (
-                              <span className="rounded-full border border-[var(--rule)] bg-[var(--cream-3)] px-2 py-0.5 ds-mono text-[10px] font-semibold text-[var(--ink-2)]">
+                              <span className="rounded-full border border-[var(--rule-strong)] bg-[var(--cream-3)] px-2 py-0.5 ds-mono text-[10.5px] font-semibold text-[var(--ink-2)]">
                                 {note.collection}
                               </span>
                             )}
@@ -402,25 +393,25 @@ export function NotebookPage({
                                     collection: e.target.value.trim() || undefined,
                                   })
                                 }
-                                className="w-28 rounded-full border border-[var(--rule)] bg-[var(--cream-3)] px-2.5 py-0.5 ds-mono text-[10px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none focus:border-[var(--ink)]"
+                                className="w-28 rounded-full border border-[var(--rule)] bg-[var(--cream-3)] px-2.5 py-1 ds-mono text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none focus:border-[var(--orange)]"
                               />
                             )}
                             <button
                               type="button"
                               onClick={() => onDeleteNote(note.id)}
                               aria-label={`Delete note from ${group.articleTitle}`}
-                              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
                             >
                               <X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.2} />
                             </button>
                           </div>
                         </div>
 
-                        <blockquote className="mb-3 border-b border-[var(--rule-2)] pb-3 font-['Newsreader'] text-[16px] italic leading-[1.5] text-[var(--ink-2)]">
+                        <blockquote className="mb-4 border-b border-[var(--rule-2)] pb-4 ds-serif text-[16px] italic leading-[1.5] text-[var(--ink-2)]">
                           &ldquo;{note.quote}&rdquo;
                         </blockquote>
 
-                        <p className="mb-4 whitespace-pre-wrap font-['Newsreader'] text-[16px] leading-[1.6] text-[var(--ink)]">
+                        <p className="mb-4 whitespace-pre-wrap ds-serif text-[16px] leading-[1.6] text-[var(--ink)]">
                           {note.body.trim() || (
                             <span className="italic text-[var(--ink-3)]">No note text yet.</span>
                           )}
@@ -432,21 +423,21 @@ export function NotebookPage({
                             event.preventDefault();
                             onOpenNoteSpot(note.searchTerm || group.searchTerm, note.id);
                           }}
-                          className="inline-flex items-center gap-1 font-['Archivo'] text-[12.5px] font-bold text-[var(--ink)] underline decoration-[var(--orange)] decoration-2 underline-offset-4 transition-colors hover:text-[var(--orange)] focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                          className="inline-flex items-center gap-2 ds-ui text-[13px] font-semibold text-[var(--ink)] underline decoration-[var(--orange)] decoration-1 underline-offset-4 transition-colors hover:text-[var(--orange-ink)] focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
                         >
                           <span>Go to spot</span>
-                          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.2} />
+                          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
                         </a>
                       </li>
                     );
                   })}
                 </ul>
-              </section>
+              </RevealSection>
             ))}
           </div>
         )}
 
-        <p className="mt-14 text-center font-['Archivo'] text-[12px] font-semibold text-[var(--ink-3)]">
+        <p className="mt-12 text-center ds-ui text-[12px] font-medium text-[var(--ink-3)]">
           Notes are saved in this browser. Use Copy as Markdown or Export JSON to keep a backup.
         </p>
       </main>

@@ -17,6 +17,7 @@ export interface ThemePaletteTokens {
   ink2: string;
   ink3: string;
   orange: string;
+  orangeInk: string;
   tan: string;
   rule: string;
   rule2: string;
@@ -26,34 +27,84 @@ export interface ThemePaletteTokens {
 
 export const THEME_TOKENS: Record<ThemeMode, ThemePaletteTokens> = {
   light: {
-    cream: '#EFE4D0',
-    cream2: '#F6EEE0',
-    cream3: '#FAF4E8',
-    ink: '#111111',
-    ink2: 'rgba(17, 17, 17, 0.72)',
-    ink3: 'rgba(17, 17, 17, 0.50)',
-    orange: '#F4A04A',
-    tan: '#D9CBB0',
-    rule: 'rgba(17, 17, 17, 0.14)',
-    rule2: 'rgba(17, 17, 17, 0.08)',
-    clay: '#B4442A',
-    sage: '#4B7A47',
+    cream: '#F4EFE6',
+    cream2: '#FAF7F2',
+    cream3: '#FFFFFF',
+    ink: '#171614',
+    ink2: 'rgba(23, 22, 20, 0.78)',
+    ink3: 'rgba(23, 22, 20, 0.65)',
+    orange: '#E58D35',
+    orangeInk: '#9A4204',
+    tan: '#E5DDD0',
+    rule: 'rgba(23, 22, 20, 0.14)',
+    rule2: 'rgba(23, 22, 20, 0.07)',
+    clay: '#A33720',
+    sage: '#2C5D2A',
   },
   dark: {
-    cream: '#15110C',
-    cream2: '#1E1811',
-    cream3: '#262018',
-    ink: '#F3E9D6',
-    ink2: 'rgba(243, 233, 214, 0.74)',
-    ink3: 'rgba(243, 233, 214, 0.48)',
-    orange: '#F4A04A',
-    tan: '#2E2619',
-    rule: 'rgba(243, 233, 214, 0.16)',
-    rule2: 'rgba(243, 233, 214, 0.08)',
-    clay: '#E4795A',
-    sage: '#8FBE83',
+    cream: '#101113',
+    cream2: '#17181C',
+    cream3: '#1E2025',
+    ink: '#ECE7DF',
+    ink2: 'rgba(236, 231, 223, 0.78)',
+    ink3: 'rgba(236, 231, 223, 0.65)',
+    orange: '#D8964C',
+    orangeInk: '#E8B77D',
+    tan: '#25272E',
+    rule: 'rgba(236, 231, 223, 0.12)',
+    rule2: 'rgba(236, 231, 223, 0.06)',
+    clay: '#E88B72',
+    sage: '#8EC583',
   },
 } as const;
+
+interface RgbColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+export function parseColorOverBackground(color: string, backgroundHex: string): RgbColor {
+  const parseHex = (hex: string): RgbColor => {
+    const clean = hex.replace('#', '').trim();
+    const num = Number.parseInt(clean, 16);
+    return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+  };
+  const bg = parseHex(backgroundHex);
+  const rgbaMatch = color.match(
+    /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i,
+  );
+  if (rgbaMatch) {
+    const r = Number(rgbaMatch[1]);
+    const g = Number(rgbaMatch[2]);
+    const b = Number(rgbaMatch[3]);
+    const a = rgbaMatch[4] === undefined ? 1 : Number(rgbaMatch[4]);
+    return {
+      r: r * a + bg.r * (1 - a),
+      g: g * a + bg.g * (1 - a),
+      b: b * a + bg.b * (1 - a),
+    };
+  }
+  return parseHex(color);
+}
+
+export function getRelativeLuminance({ r, g, b }: RgbColor): number {
+  const linear = [r, g, b].map((channel) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+export function getContrastRatio(foreground: string, backgroundHex: string): number {
+  const fgRgb = parseColorOverBackground(foreground, backgroundHex);
+  const bgRgb = parseColorOverBackground(backgroundHex, backgroundHex);
+  const l1 = getRelativeLuminance(fgRgb);
+  const l2 = getRelativeLuminance(bgRgb);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
 
 export interface ColorSwatchSpec {
   key: PaletteColorKey;

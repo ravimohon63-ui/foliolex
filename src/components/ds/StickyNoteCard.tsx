@@ -63,9 +63,9 @@ export function StickyNoteCard({
       style={{
         transform: `rotate(${isHighlighted ? 0 : note.tiltDeg}deg)`,
       }}
-      className={`pointer-events-auto w-full max-w-[240px] rounded-xl border-2 border-[var(--ink)] bg-[var(--cream-3)] p-3 font-['Archivo'] text-[13.5px] text-[var(--ink)] shadow-[4px_4px_0px_var(--orange)] transition-[transform,box-shadow] duration-150 motion-reduce:transition-none ${
+      className={`ds-card-riso pointer-events-auto w-full max-w-[240px] bg-[var(--cream-3)] p-4 ds-ui text-[13.5px] transition-[transform,box-shadow] duration-150 motion-reduce:transition-none ${
         isHighlighted
-          ? 'ring-2 ring-[var(--orange)] ring-offset-2 ring-offset-[var(--cream)]'
+          ? 'ring-2 ring-[var(--orange)]'
           : ''
       } ${className}`.trim()}
     >
@@ -73,7 +73,7 @@ export function StickyNoteCard({
         <div
           role="group"
           aria-label="Note type"
-          className="flex items-center gap-1.5"
+          className="flex items-center gap-2"
         >
           {STICKY_NOTE_TYPES.map((spec) => {
             const isSelected = note.type === spec.id;
@@ -86,7 +86,7 @@ export function StickyNoteCard({
                 title={spec.label}
                 onClick={() => onUpdateType(note.id, spec.id)}
                 style={{ backgroundColor: spec.dotColor }}
-                className={`h-3 w-3 rounded-full border border-[var(--ink)] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--orange)] ${
+                className={`h-3 w-3 rounded-full border border-[var(--rule-strong)] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--orange)] ${
                   isSelected
                     ? 'scale-115 ring-1 ring-[var(--ink)] ring-offset-1 ring-offset-[var(--cream-3)]'
                     : 'opacity-75 hover:opacity-100'
@@ -103,7 +103,7 @@ export function StickyNoteCard({
           title="Delete note"
           className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
         >
-          <X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.2} />
+          <X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
         </button>
       </div>
 
@@ -111,7 +111,7 @@ export function StickyNoteCard({
         type="button"
         onClick={() => onScrollToAnchor?.(note.id)}
         title="Jump to highlighted text"
-        className="mb-2 block w-full border-b border-[var(--rule)] pb-2 text-left font-['Newsreader'] text-[13.5px] italic leading-[1.38] text-[var(--ink-2)] transition-colors hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+        className="mb-2 block w-full border-b border-[var(--rule)] pb-2 text-left ds-serif text-[13.5px] italic leading-[1.4] text-[var(--ink-2)] transition-colors hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
       >
         &ldquo;{quotePreview}&rdquo;
       </button>
@@ -123,7 +123,7 @@ export function StickyNoteCard({
         placeholder="Write a note…"
         aria-label="Note text"
         rows={3}
-        className="w-full resize-none overflow-hidden bg-transparent font-['Archivo'] text-[13.5px] font-medium leading-[1.45] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+        className="w-full resize-none overflow-hidden bg-transparent ds-ui text-[13.5px] font-medium leading-[1.48] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
       />
     </article>
   );

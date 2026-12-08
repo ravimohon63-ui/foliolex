@@ -14,17 +14,17 @@ export function ThemeToggle({ className = '', compact = false }: ThemeToggleProp
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={isDark ? 'Switch to light Warm Print theme' : 'Switch to dark Warm Ink theme'}
+      aria-label={isDark ? 'Switch to Warm Vellum light theme' : 'Switch to Nocturnal dark theme'}
       aria-pressed={isDark}
-      title={isDark ? 'Warm Print (Light)' : 'Warm Ink (Dark)'}
-      className={`ds-pill-button min-h-[38px] ${compact ? 'px-3' : 'px-3.5'} py-1.5 text-[12px] ${className}`.trim()}
+      title={isDark ? 'Warm Vellum (Light)' : 'Nocturnal Study (Dark)'}
+      className={`ds-pill-button ${compact ? 'px-3' : 'px-4'} ${className}`.trim()}
     >
       {isDark ? (
-        <Sun className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" strokeWidth={2.2} />
+        <Sun className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" strokeWidth={2} />
       ) : (
-        <Moon className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={2.2} />
+        <Moon className="h-4 w-4 text-[var(--ink-2)]" aria-hidden="true" strokeWidth={2} />
       )}
-      {!compact && <span>{isDark ? 'Warm Ink' : 'Warm Print'}</span>}
+      {!compact && <span>{isDark ? 'Nocturnal' : 'Vellum'}</span>}
     </button>
   );
 }

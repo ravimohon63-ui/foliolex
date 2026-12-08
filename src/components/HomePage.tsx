@@ -4,12 +4,9 @@ import {
   Calendar,
   Compass,
   FileText,
-  GitBranch,
   GitCompareArrows,
   Layers,
-  MessageSquareText,
   Scale,
-  Sparkles,
 } from 'lucide-react';
 import { HOME_HERO_COPY } from '../design-system/scenes';
 import {
@@ -18,7 +15,6 @@ import {
   type OnThisDayEntry,
 } from '../services/wikipedia';
 import { fetchWikipediaReceipts } from '../services/wikipediaCitations';
-import type { DepthLevel } from '../utils/depthRewrite';
 import {
   buildArticleHref,
   buildAskHref,
@@ -26,15 +22,17 @@ import {
 } from '../utils/routing';
 import type { ArticleReference } from '../utils/sourceReceipts';
 import { Colophon } from './ds/Colophon';
-import { DepthJugControl } from './ds/DepthJugControl';
-import { EntityPeekPanel } from './ds/EntityPeekPanel';
 import { FolioLogoMark } from './ds/FolioLogoMark';
+import { Headline } from './ds/Headline';
 import { LineArtHero } from './ds/LineArtHero';
 import { PlateMark } from './ds/PlateMark';
 import { PWAInstallButton } from './ds/PWAStatus';
 import { ReceiptStub } from './ds/ReceiptStub';
+import { RevealSection } from './ds/RevealSection';
 import { SearchBar } from './ds/SearchBar';
 import { ThemeToggle } from './ds/ThemeToggle';
+import { TiltStartCard } from './ds/TiltStartCard';
+import { TopicMarquee } from './ds/TopicMarquee';
 
 interface HomePageProps {
   query: string;
@@ -52,6 +50,12 @@ const SUGGESTION_CHIPS = [
   'Quantum computing',
   'Climate change',
   'Napoleon Bonaparte',
+  'Saturn',
+  'Taylor Swift',
+  'COVID-19 pandemic',
+  'Battle of Gettysburg',
+  'Rosetta Stone',
+  'Chloroplast',
 ] as const;
 
 interface LiveProofData {
@@ -59,27 +63,6 @@ interface LiveProofData {
   sentenceText: string;
   ref: ArticleReference;
 }
-
-const DEMO_DEPTH_TEXTS: Record<
-  DepthLevel,
-  {
-    text: string;
-    diffNote: string;
-  }
-> = {
-  simple: {
-    text: 'Plants use chlorophyll inside green leaves to catch sunlight, turning water and carbon dioxide into sugar for energy and releasing oxygen.',
-    diffNote: 'Replaced "oxygenic photosynthesis" and "carbohydrate molecules" with everyday words while keeping source [1].',
-  },
-  standard: {
-    text: 'Photosynthesis is a system of biological processes by which photosynthetic organisms, such as most plants, algae, and cyanobacteria, convert light energy, typically from sunlight, into the chemical energy necessary to fuel their activities.',
-    diffNote: 'Original Wikipedia wording preserved verbatim.',
-  },
-  expert: {
-    text: 'In oxygenic photoautotrophs, thylakoid-bound photosystems harvest photons to drive electron transport, synthesizing ATP and NADPH that reduce inorganic CO2 into hexose phosphates via the Calvin–Benson cycle.',
-    diffNote: 'Specified photosystems, ATP/NADPH intermediates, and the Calvin–Benson pathway grounded in [1].',
-  },
-};
 
 export function HomePage({
   query,
@@ -95,12 +78,7 @@ export function HomePage({
   });
   const [loadingOtd, setLoadingOtd] = useState(true);
   const [liveProof, setLiveProof] = useState<LiveProofData | null>(null);
-
-  // Interactive micro-demo states
   const [proofStubOpen, setProofStubOpen] = useState(true);
-  const [demoReceiptOpen, setDemoReceiptOpen] = useState(false);
-  const [demoDepth, setDemoDepth] = useState<DepthLevel>('standard');
-  const [peekStack, setPeekStack] = useState<string[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,7 +92,7 @@ export function HomePage({
       setOnThisDay(otd);
       setLoadingOtd(false);
 
-      // Pull a real live proof sentence + citation from On This Day's first entry or Ada Lovelace fallback
+      // Pull a real live proof sentence + citation from On This Day's first entry or Photosynthesis fallback
       const candidateTitle = otd.items[0]?.articleTitle || 'Photosynthesis';
       const outcome = await fetchWikipediaOutcome(candidateTitle, controller.signal).catch(
         () => null,
@@ -162,9 +140,9 @@ export function HomePage({
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--cream)] text-[var(--ink)]">
-      {/* Masthead */}
-      <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-6 pt-6 pb-4 sm:px-10 sm:pt-8">
-        <div className="flex items-center gap-3">
+      {/* Three-Zone Single-Row Editorial Masthead */}
+      <header className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-4 border-b border-[var(--rule)] px-4 py-5 sm:px-8">
+        <div className="flex items-center gap-4">
           <a
             href="/"
             onClick={(e) => {
@@ -173,25 +151,21 @@ export function HomePage({
             }}
             className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
           >
-            <FolioLogoMark size={26} />
-            <span
-              className="ds-headline text-2xl sm:text-[28px] leading-none tracking-[0.02em]"
-              style={{ textShadow: '2px 2px 0px var(--orange)' }}
-            >
+            <FolioLogoMark size={24} />
+            <span className="ds-headline-sm text-[24px] leading-none">
               {HOME_HERO_COPY.brandName}
             </span>
           </a>
           <PlateMark className="hidden md:inline-flex" />
         </div>
 
-        <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-2">
+        <nav aria-label="Primary navigation" className="flex items-center gap-5 sm:gap-7">
           <button
             type="button"
             onClick={() => onNavigate('/ask')}
-            className="ds-pill-button min-h-[38px] px-3.5 py-1.5 text-[12px]"
+            className="ds-nav-link"
           >
-            <MessageSquareText className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" />
-            <span>Ask</span>
+            Ask
           </button>
 
           <button
@@ -199,57 +173,69 @@ export function HomePage({
             onClick={() =>
               onNavigate(buildCompareHref('Quantum computing', 'Artificial intelligence'))
             }
-            className="ds-pill-button min-h-[38px] px-3.5 py-1.5 text-[12px]"
+            className="ds-nav-link"
           >
-            <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Compare</span>
+            Compare
           </button>
 
           <button
             type="button"
             onClick={() => onNavigate('/notebook')}
-            className="ds-pill-button min-h-[38px] px-3.5 py-1.5 text-[12px]"
+            className="ds-nav-link"
           >
             <span>Notebook</span>
             {notesCount > 0 && (
-              <span className="ds-mono text-[10.5px] text-[var(--orange)]">({notesCount})</span>
+              <span className="ds-mono text-[11px] font-semibold text-[var(--orange-ink)]">
+                ({notesCount})
+              </span>
             )}
           </button>
 
           <button
             type="button"
+            onClick={() => onNavigate('/specimens')}
+            className="hidden sm:inline-flex ds-nav-link"
+          >
+            Specimens
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
             onClick={onOpenCommandPalette}
             aria-label="Open command palette"
-            className="hidden sm:inline-flex items-center rounded-full border-2 border-[var(--ink)] bg-[var(--cream-2)] px-3 py-1.5 ds-mono text-[11px] font-bold shadow-[0_3px_0_var(--orange)] hover:bg-[var(--cream-3)] cursor-pointer"
+            className="hidden sm:inline-flex ds-pill-sm ds-mono text-[11px] text-[var(--ink-2)]"
           >
             ⌘K
           </button>
 
           <PWAInstallButton />
           <ThemeToggle compact />
-        </nav>
+        </div>
       </header>
 
-      <main className="flex-1">
-        {/* Hero: Clear above-the-fold thesis + search + 6 chips */}
-        <section className="mx-auto max-w-5xl px-6 pt-4 pb-10 sm:px-10 sm:pt-8 sm:pb-12">
-          <div className="flex flex-col items-center text-center">
-            <div className="mb-4 w-[130px] sm:w-[156px]">
-              <LineArtHero className="w-full h-auto max-h-none" />
-            </div>
+      <main className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col gap-16 px-4 pt-10 pb-20 sm:gap-20 sm:px-8 sm:pt-14 sm:pb-24">
+        {/* 1. Asymmetric Broadsheet Hero Spread */}
+        <section
+          aria-label="Search Folio"
+          className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12"
+        >
+          <div className="lg:col-span-7 flex flex-col items-start text-left">
+            <span className="ds-eyebrow mb-4">Read With Receipts · Open Encyclopedia</span>
 
-            <span className="ds-eyebrow mb-2">Read With Receipts · Open Encyclopedia</span>
-
-            <h1
-              className="ds-headline text-balance text-center mb-4"
-              style={{ fontSize: 'clamp(56px, 10.5vw, 124px)' }}
+            <Headline
+              align="left"
+              sizeClassName=""
+              className="mb-5 text-balance"
+              style={{ fontSize: 'clamp(46px, 6.6vw, 82px)' }}
             >
               {HOME_HERO_COPY.promptLine}
-            </h1>
+            </Headline>
 
-            <p className="font-['Newsreader'] text-[18px] sm:text-[21px] leading-[1.48] text-[var(--ink-2)] max-w-[46ch] mb-6">
-              An encyclopedia typeset for deep reading, where every cited claim tears open a
-              receipt in the margin—with live depth control and source conflicts surfaced in place.
+            <p className="ds-serif mb-7 max-w-[44ch] text-[18px] leading-[1.55] text-[var(--ink-2)]">
+              Every factual sentence linked to its primary citation, surfaced source
+              disagreements, and live reading depth without noise.
             </p>
 
             <SearchBar
@@ -258,67 +244,88 @@ export function HomePage({
               onChange={onQueryChange}
               onSubmit={handleHeroSearch}
               placeholder={HOME_HERO_COPY.searchPlaceholder}
-              className="w-full max-w-xl"
+              className="w-full"
             />
 
-            {/* 6 Quick Topic Chips */}
-            <div
-              aria-label="Suggested topics"
-              className="mt-5 flex flex-wrap items-center justify-center gap-2"
-            >
-              {SUGGESTION_CHIPS.map((topic) => (
-                <button
-                  key={topic}
-                  type="button"
-                  onClick={() => onSearch(topic)}
-                  className="rounded-full border border-[var(--ink)] bg-[var(--cream-2)] px-3.5 py-1.5 font-['Archivo'] text-[12px] font-bold text-[var(--ink)] shadow-[2px_2px_0_var(--orange)] transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] hover:bg-[var(--cream-3)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
-                >
-                  {topic}
-                </button>
-              ))}
+            <TopicMarquee topics={SUGGESTION_CHIPS} onSelect={onSearch} className="mt-5" />
+          </div>
+
+          {/* Right Atmospheric Study Plate */}
+          <div className="lg:col-span-5">
+            <div className="ds-study-plate p-6 sm:p-8">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="ds-mono whitespace-nowrap text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                  Plate 01 · Study
+                </span>
+                <span className="ds-mono whitespace-nowrap text-[10px] uppercase tracking-[0.14em] text-[var(--orange-ink)]">
+                  Archive
+                </span>
+              </div>
+
+              <div className="mx-auto aspect-[312/232] w-full max-w-[290px] py-2">
+                <LineArtHero className="h-full w-full max-h-none" />
+              </div>
+
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--rule-2)] pt-3">
+                <span className="ds-serif text-[13px] italic text-[var(--ink-2)]">
+                  Verified citations &amp; reading depth
+                </span>
+                <span className="ds-mono text-[10px] text-[var(--ink-3)]">
+                  48.2°N
+                </span>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Proof Strip: Real live sentence + real torn ReceiptStub immediately visible */}
-        <section
-          aria-label="Live citation proof"
-          className="mx-auto max-w-5xl px-6 pb-12 sm:px-10"
-        >
-          <div className="ds-card-riso rounded-2xl p-5 sm:p-7">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
-              <span className="ds-eyebrow flex items-center gap-1.5">
+        {/* 2. Live Receipt Demo */}
+        <RevealSection aria-labelledby="proof-strip-heading">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule)] pb-4">
+            <div>
+              <span className="ds-eyebrow flex items-center gap-2">
                 <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Proof Strip · Live Wikipedia Receipt</span>
+                <span>Live Receipt Demo</span>
               </span>
-              {liveProof && (
-                <button
-                  type="button"
-                  onClick={() => onSearch(liveProof.articleTitle)}
-                  className="inline-flex items-center gap-1 ds-mono text-[10.5px] font-bold uppercase tracking-[0.06em] underline decoration-[var(--orange)] underline-offset-4 cursor-pointer"
-                >
-                  <span>Read {liveProof.articleTitle}</span>
-                  <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-                </button>
-              )}
+              <h2 id="proof-strip-heading" className="ds-section-heading mt-2">
+                See where every claim came from
+              </h2>
+            </div>
+
+            {liveProof && (
+              <button
+                type="button"
+                onClick={() => onSearch(liveProof.articleTitle)}
+                className="ds-nav-link ds-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
+              >
+                <span>Read {liveProof.articleTitle}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="ds-card-riso p-6 sm:p-8">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule-2)] pb-3">
+              <span className="ds-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-3)]">
+                {liveProof ? `Excerpt · ${liveProof.articleTitle}` : 'Loading live Wikipedia citation…'}
+              </span>
+              <span className="ds-mono text-[10.5px] text-[var(--ink-3)]">
+                Click marker to tear or fold stub
+              </span>
             </div>
 
             {!liveProof ? (
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-12 items-start">
-                <div className="md:col-span-7 space-y-2.5">
+              <div className="grid grid-cols-1 gap-8 md:grid-cols-12 items-start">
+                <div className="md:col-span-7 space-y-4">
                   <div className="h-5 w-full rounded bg-[var(--tan)] animate-pulse" />
                   <div className="h-5 w-11/12 rounded bg-[var(--tan)] animate-pulse" />
                   <div className="h-5 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
                 </div>
-                <div className="md:col-span-5 h-32 rounded-xl bg-[var(--tan)] animate-pulse" />
+                <div className="md:col-span-5 h-52 rounded-2xl bg-[var(--tan)] animate-pulse" />
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-12 items-start">
+              <div className="grid grid-cols-1 gap-8 md:grid-cols-12 items-start">
                 <div className="md:col-span-7">
-                  <p className="ds-mono mb-2 text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
-                    From &ldquo;{liveProof.articleTitle}&rdquo; — click mark to tear/fold
-                  </p>
-                  <p className="font-['Newsreader'] text-[20px] leading-[1.6] text-[var(--ink)]">
+                  <p className="ds-serif text-[21px] sm:text-[23px] leading-[1.55] text-[var(--ink)]">
                     <span className={proofStubOpen ? 'ds-sentence-lit' : undefined}>
                       {liveProof.sentenceText}
                     </span>
@@ -327,7 +334,7 @@ export function HomePage({
                       onClick={() => setProofStubOpen((v) => !v)}
                       aria-expanded={proofStubOpen}
                       aria-label={`Toggle source [${liveProof.ref.label}] receipt`}
-                      className="ml-1.5 inline-flex items-center rounded border border-[var(--ink)] bg-[var(--orange)] px-1.5 py-[1px] ds-mono text-[11px] font-bold text-[#111111] align-super cursor-pointer"
+                      className="ml-1.5 inline-flex items-center rounded border border-[var(--rule-strong)] bg-[var(--orange)] px-1.5 py-[1px] ds-mono text-[11px] font-bold text-[#111111] align-super cursor-pointer transition-transform hover:scale-105"
                     >
                       [{liveProof.ref.label}]
                     </button>
@@ -365,140 +372,126 @@ export function HomePage({
               </div>
             )}
           </div>
-        </section>
+        </RevealSection>
 
-        {/* Start Here: 4 Working Entry Paths */}
-        <section
-          aria-labelledby="start-here-heading"
-          className="mx-auto max-w-5xl px-6 py-8 sm:px-10"
-        >
-          <div className="mb-6 flex items-baseline justify-between gap-4 border-b border-[var(--rule)] pb-3">
-            <div>
-              <span className="ds-eyebrow">Four Ways In</span>
-              <h2 id="start-here-heading" className="ds-section-heading mt-1">
-                Start here
-              </h2>
-            </div>
+        {/* 3. Four Entry Plates */}
+        <RevealSection aria-labelledby="start-here-heading">
+          <div className="mb-6 border-b border-[var(--rule)] pb-4">
+            <span className="ds-eyebrow">Four Ways In</span>
+            <h2 id="start-here-heading" className="ds-section-heading mt-2">
+              Start here
+            </h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <button
-              type="button"
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
+            <TiltStartCard
+              index={0}
               onClick={() => onNavigate(buildArticleHref('Photosynthesis', { depth: 'simple' }))}
-              className="ds-card-riso group flex flex-col justify-between rounded-2xl p-5 text-left transition-transform hover:-translate-x-[2px] hover:-translate-y-[2px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
             >
               <div>
                 <span className="ds-eyebrow flex items-center justify-between">
-                  <span>01 / CONCEPT</span>
-                  <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>01 · Concept</span>
+                  <Compass className="h-4 w-4 text-[var(--ink-3)]" aria-hidden="true" />
                 </span>
-                <h3 className="mt-2 font-['Newsreader'] text-[20px] font-semibold leading-snug text-[var(--ink)]">
+                <h3 className="ds-article-heading mt-3 text-[21px] leading-snug">
                   Understand a concept
                 </h3>
                 <p className="mt-2 ds-body text-[var(--ink-2)]">
                   Open Photosynthesis poured in Simple mode with its diff changelog visible.
                 </p>
               </div>
-              <span className="mt-4 inline-flex items-center gap-1 ds-mono text-[11px] font-bold text-[var(--orange)]">
-                <span>Launch Simple Photosynthesis</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="mt-5 inline-flex items-center gap-1.5 ds-mono text-[11px] font-semibold text-[var(--orange-ink)]">
+                <span>Simple Photosynthesis</span>
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
               </span>
-            </button>
+            </TiltStartCard>
 
-            <button
-              type="button"
+            <TiltStartCard
+              index={1}
               onClick={() => onNavigate(buildArticleHref('Ada Lovelace'))}
-              className="ds-card-riso group flex flex-col justify-between rounded-2xl p-5 text-left transition-transform hover:-translate-x-[2px] hover:-translate-y-[2px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
             >
               <div>
                 <span className="ds-eyebrow flex items-center justify-between">
-                  <span>02 / BIOGRAPHY</span>
-                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>02 · Biography</span>
+                  <Layers className="h-4 w-4 text-[var(--ink-3)]" aria-hidden="true" />
                 </span>
-                <h3 className="mt-2 font-['Newsreader'] text-[20px] font-semibold leading-snug text-[var(--ink)]">
+                <h3 className="ds-article-heading mt-3 text-[21px] leading-snug">
                   Trace a life
                 </h3>
                 <p className="mt-2 ds-body text-[var(--ink-2)]">
                   Read Ada Lovelace with Wikidata key facts, portraits, and an interactive timeline.
                 </p>
               </div>
-              <span className="mt-4 inline-flex items-center gap-1 ds-mono text-[11px] font-bold text-[var(--orange)]">
+              <span className="mt-5 inline-flex items-center gap-1.5 ds-mono text-[11px] font-semibold text-[var(--orange-ink)]">
                 <span>Explore Ada Lovelace</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
               </span>
-            </button>
+            </TiltStartCard>
 
-            <button
-              type="button"
+            <TiltStartCard
+              index={2}
               onClick={() =>
                 onNavigate(buildCompareHref('Quantum computing', 'Artificial intelligence'))
               }
-              className="ds-card-riso group flex flex-col justify-between rounded-2xl p-5 text-left transition-transform hover:-translate-x-[2px] hover:-translate-y-[2px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
             >
               <div>
                 <span className="ds-eyebrow flex items-center justify-between">
-                  <span>03 / COMPARE</span>
-                  <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>03 · Compare</span>
+                  <GitCompareArrows className="h-4 w-4 text-[var(--ink-3)]" aria-hidden="true" />
                 </span>
-                <h3 className="mt-2 font-['Newsreader'] text-[20px] font-semibold leading-snug text-[var(--ink)]">
+                <h3 className="ds-article-heading mt-3 text-[21px] leading-snug">
                   Compare two things
                 </h3>
                 <p className="mt-2 ds-body text-[var(--ink-2)]">
                   Align facts, claims, and source provenance between Quantum Computing &amp; AI.
                 </p>
               </div>
-              <span className="mt-4 inline-flex items-center gap-1 ds-mono text-[11px] font-bold text-[var(--orange)]">
+              <span className="mt-5 inline-flex items-center gap-1.5 ds-mono text-[11px] font-semibold text-[var(--orange-ink)]">
                 <span>Open Side-by-Side</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
               </span>
-            </button>
+            </TiltStartCard>
 
-            <button
-              type="button"
+            <TiltStartCard
+              index={3}
               onClick={() => onNavigate(buildArticleHref('Climate change'))}
-              className="ds-card-riso group flex flex-col justify-between rounded-2xl p-5 text-left transition-transform hover:-translate-x-[2px] hover:-translate-y-[2px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
             >
               <div>
                 <span className="ds-eyebrow flex items-center justify-between text-[var(--clay)]">
-                  <span>04 / CONTROVERSY</span>
-                  <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>04 · Controversy</span>
+                  <Scale className="h-4 w-4 text-[var(--clay)]" aria-hidden="true" />
                 </span>
-                <h3 className="mt-2 font-['Newsreader'] text-[20px] font-semibold leading-snug text-[var(--ink)]">
+                <h3 className="ds-article-heading mt-3 text-[21px] leading-snug">
                   Follow a controversy
                 </h3>
                 <p className="mt-2 ds-body text-[var(--ink-2)]">
                   Inspect contested claims verified against primary climate reports &amp; citations.
                 </p>
               </div>
-              <span className="mt-4 inline-flex items-center gap-1 ds-mono text-[11px] font-bold text-[var(--clay)]">
+              <span className="mt-5 inline-flex items-center gap-1.5 ds-mono text-[11px] font-semibold text-[var(--clay)]">
                 <span>Inspect Climate Change</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
               </span>
-            </button>
+            </TiltStartCard>
           </div>
-        </section>
+        </RevealSection>
 
-        {/* Live On This Day Strip */}
-        <section
-          aria-labelledby="otd-heading"
-          className="mx-auto max-w-5xl px-6 py-8 sm:px-10"
-        >
-          <div className="mb-5 flex items-baseline justify-between gap-4 border-b border-[var(--rule)] pb-3">
-            <div>
-              <span className="ds-eyebrow flex items-center gap-1.5">
-                <Calendar className="h-3 w-3" aria-hidden="true" />
-                <span>On This Day · {onThisDay.date || 'Today in History'}</span>
-              </span>
-              <h2 id="otd-heading" className="ds-section-heading mt-1">
-                From the archives
-              </h2>
-            </div>
+        {/* 4. On This Day Broadsheet Almanac Strip */}
+        <RevealSection aria-labelledby="otd-heading">
+          <div className="mb-6 border-b border-[var(--rule)] pb-4">
+            <span className="ds-eyebrow flex items-center gap-2">
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>On This Day · {onThisDay.date || 'Today in History'}</span>
+            </span>
+            <h2 id="otd-heading" className="ds-section-heading mt-2">
+              From the archives
+            </h2>
           </div>
 
           {loadingOtd ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-32 rounded-2xl bg-[var(--tan)] animate-pulse" />
+                <div key={i} className="ds-card-riso h-44 animate-pulse bg-[var(--tan)]" />
               ))}
             </div>
           ) : onThisDay.items.length === 0 ? (
@@ -506,168 +499,35 @@ export function HomePage({
               Archives unavailable right now. Search any topic above to read with receipts.
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="ds-card-riso grid grid-cols-1 divide-y divide-[var(--rule)] overflow-hidden sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
               {onThisDay.items.slice(0, 4).map((item, idx) => (
                 <button
                   key={`${item.articleTitle}-${idx}`}
                   type="button"
                   onClick={() => onSearch(item.articleTitle)}
-                  className="ds-card-riso flex flex-col justify-between rounded-2xl p-4 text-left transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                  className="group flex flex-col justify-between p-6 text-left transition-colors hover:bg-[var(--cream-3)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
                 >
                   <div>
-                    <span className="font-['Anton'] text-[26px] leading-none text-[var(--orange)] tabular-nums">
+                    <span className="ds-headline-sm text-[30px] leading-none text-[var(--orange-ink)] tabular-nums">
                       {item.year > 0 ? item.year : `${Math.abs(item.year)} BCE`}
                     </span>
-                    <p className="mt-2 font-['Newsreader'] text-[14.5px] leading-snug text-[var(--ink)] line-clamp-3">
+                    <p className="ds-serif mt-3 text-[15.5px] leading-relaxed text-[var(--ink)] line-clamp-3">
                       {item.text}
                     </p>
                   </div>
-                  <span className="mt-3 inline-flex items-center gap-1 ds-mono text-[10.5px] font-bold text-[var(--ink-2)] underline decoration-[var(--orange)] underline-offset-4">
-                    <span>{item.articleTitle}</span>
-                    <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="mt-5 inline-flex items-center gap-1.5 ds-mono text-[11px] font-semibold text-[var(--ink-2)] group-hover:text-[var(--orange-ink)]">
+                    <span className="truncate">{item.articleTitle}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
                   </span>
                 </button>
               ))}
             </div>
           )}
-        </section>
-
-        {/* Three Working Pillar Micro-Demos */}
-        <section
-          aria-labelledby="pillars-heading"
-          className="mx-auto max-w-5xl px-6 pt-8 pb-16 sm:px-10"
-        >
-          <div className="mb-6 border-b border-[var(--rule)] pb-3">
-            <span className="ds-eyebrow flex items-center gap-1.5">
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              <span>Interactive Architecture</span>
-            </span>
-            <h2 id="pillars-heading" className="ds-section-heading mt-1">
-              Three ideas you can try right here
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {/* Pillar 1: Live Receipt Micro-Demo */}
-            <article className="ds-card-riso rounded-2xl p-5 flex flex-col justify-between">
-              <div>
-                <span className="ds-eyebrow">Pillar 01 · Receipts</span>
-                <h3 className="mt-1 font-['Newsreader'] text-[21px] font-semibold">
-                  See where it came from
-                </h3>
-                <p className="mt-3 font-['Newsreader'] text-[16px] leading-relaxed text-[var(--ink)]">
-                  <span className={demoReceiptOpen ? 'ds-sentence-lit' : undefined}>
-                    Ada Lovelace wrote the first published algorithm intended for Charles
-                    Babbage&rsquo;s Analytical Engine.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDemoReceiptOpen((v) => !v)}
-                    aria-expanded={demoReceiptOpen}
-                    className="ml-1 inline-flex items-center rounded border border-[var(--ink)] bg-[var(--orange)] px-1 py-[1px] ds-mono text-[10px] font-bold text-[#111111] align-super cursor-pointer"
-                  >
-                    [1]
-                  </button>
-                </p>
-
-                {demoReceiptOpen && (
-                  <div className="mt-4 rounded-xl border border-[var(--ink)] bg-[var(--cream-3)] p-3 ds-receipt-panel">
-                    <p className="ds-mono text-[10px] font-bold text-[var(--orange)]">
-                      [1] Note G · Sketch of the Analytical Engine (1843)
-                    </p>
-                    <p className="mt-1 font-['Archivo'] text-[12px] text-[var(--ink-2)]">
-                      Menabrea, Luigi Federico (1843). Notes by the Translator A.A.L. Scientific
-                      Memoirs, Vol. 3.
-                    </p>
-                  </div>
-                )}
-              </div>
-              <p className="mt-4 ds-mono text-[10.5px] text-[var(--ink-3)]">
-                Click [1] above to tear open or fold the margin citation.
-              </p>
-            </article>
-
-            {/* Pillar 2: Live Depth Jug Micro-Demo */}
-            <article className="ds-card-riso rounded-2xl p-5 flex flex-col justify-between">
-              <div>
-                <span className="ds-eyebrow">Pillar 02 · Depth &amp; Diff</span>
-                <h3 className="mt-1 font-['Newsreader'] text-[21px] font-semibold">
-                  Read it your way
-                </h3>
-                <div className="mt-3">
-                  <DepthJugControl
-                    variant="inline"
-                    depth={demoDepth}
-                    onSelectDepth={setDemoDepth}
-                    isRewriting={false}
-                  />
-                </div>
-                <p className="mt-3 font-['Newsreader'] text-[15.5px] leading-relaxed text-[var(--ink)]">
-                  {DEMO_DEPTH_TEXTS[demoDepth].text}
-                </p>
-              </div>
-              <p className="mt-3 rounded-lg border border-[var(--rule)] bg-[var(--cream-3)] px-2.5 py-2 ds-mono text-[10.5px] text-[var(--sage)]">
-                {DEMO_DEPTH_TEXTS[demoDepth].diffNote}
-              </p>
-            </article>
-
-            {/* Pillar 3: Live Thread / EntityPeek Micro-Demo */}
-            <article className="ds-card-riso rounded-2xl p-5 flex flex-col justify-between">
-              <div>
-                <span className="ds-eyebrow flex items-center gap-1.5">
-                  <GitBranch className="h-3 w-3" aria-hidden="true" />
-                  <span>Pillar 03 · Entity Thread</span>
-                </span>
-                <h3 className="mt-1 font-['Newsreader'] text-[21px] font-semibold">
-                  Follow the thread
-                </h3>
-                <p className="mt-3 font-['Newsreader'] text-[16px] leading-relaxed text-[var(--ink)]">
-                  Peek into{' '}
-                  <button
-                    type="button"
-                    onClick={() => setPeekStack(['Analytical Engine'])}
-                    className="border-b-2 border-[var(--orange)] bg-[var(--orange-soft)]/35 px-1 font-semibold hover:bg-[var(--orange-soft)] cursor-pointer"
-                  >
-                    Analytical Engine
-                  </button>{' '}
-                  or{' '}
-                  <button
-                    type="button"
-                    onClick={() => setPeekStack(['Chloroplast'])}
-                    className="border-b-2 border-[var(--orange)] bg-[var(--orange-soft)]/35 px-1 font-semibold hover:bg-[var(--orange-soft)] cursor-pointer"
-                  >
-                    Chloroplast
-                  </button>{' '}
-                  without ever losing the paragraph you are reading.
-                </p>
-              </div>
-              <p className="mt-4 ds-mono text-[10.5px] text-[var(--ink-3)]">
-                Stack multiple linked hops live in the side peek panel.
-              </p>
-            </article>
-          </div>
-        </section>
+        </RevealSection>
       </main>
 
+      {/* 5. Footer */}
       <Colophon onNavigate={onNavigate} />
-
-      <EntityPeekPanel
-        stack={peekStack}
-        onPushEntity={(title) =>
-          setPeekStack((prev) =>
-            prev[prev.length - 1]?.toLowerCase() === title.toLowerCase()
-              ? prev
-              : [...prev, title],
-          )
-        }
-        onPopEntity={() => setPeekStack((prev) => prev.slice(0, -1))}
-        onJumpStackIndex={(idx) => setPeekStack((prev) => prev.slice(0, idx + 1))}
-        onClose={() => setPeekStack([])}
-        onOpenFullArticle={(title) => {
-          setPeekStack([]);
-          onSearch(title);
-        }}
-      />
     </div>
   );
 }

@@ -15,6 +15,41 @@ export interface ArticleFigure {
   attribution?: string;
   width: number;
   height: number;
+  sectionTitle?: string;
+}
+
+const FALLBACK_IMAGE_TEXT_RE =
+  /^(?:article\s+illustration|q\d+\s*pic|illustration|image|picture|photo|photograph|portrait|diagram|figure|map|thumbnail|thumb|placeholder|no\s+image(?:\s+available)?|image\s+unavailable|alt\s+text|alt|refer\s+to\s+caption|file:.+|commons\s+image|wikimedia\s+image|[\w\s().-]+\.(?:jpe?g|png|gif|svg|webp|tiff?))\.?$/i;
+
+export function isFallbackImageText(text: string | null | undefined): boolean {
+  const cleaned = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) {
+    return true;
+  }
+  return FALLBACK_IMAGE_TEXT_RE.test(cleaned);
+}
+
+export function isValidFigurePlate(
+  figure: ArticleFigure | null | undefined,
+  requireRealCaption = true,
+): boolean {
+  if (!figure || !figure.src || !figure.src.trim()) {
+    return false;
+  }
+  const caption = (figure.caption ?? '').replace(/\s+/g, ' ').trim();
+  const alt = (figure.alt ?? '').replace(/\s+/g, ' ').trim();
+
+  if (requireRealCaption) {
+    if (caption.length < 12 || isFallbackImageText(caption)) {
+      return false;
+    }
+    if (alt && isFallbackImageText(alt) && !/^refer\s+to\s+caption$/i.test(alt)) {
+      return false;
+    }
+    return true;
+  }
+
+  return caption.length > 0 && !isFallbackImageText(caption);
 }
 
 export interface KeyFactRow {
@@ -286,13 +321,14 @@ export function extractQueryOutcome(data: unknown): WikipediaLookupOutcome | nul
   }
 
   const thumb = page.thumbnail;
+  const rawDescription = (page.description ?? '').replace(/\s+/g, ' ').trim();
   const leadImage: ArticleFigure | null =
-    thumb?.source && thumb.width && thumb.height
+    thumb?.source && thumb.width && thumb.height && rawDescription.length >= 12 && !isFallbackImageText(rawDescription)
       ? {
           src: thumb.source,
           originalSrc: page.original?.source || thumb.source,
-          alt: page.description || page.title,
-          caption: page.description || page.title,
+          alt: rawDescription,
+          caption: rawDescription,
           attribution: 'Wikimedia Commons · CC BY-SA',
           width: thumb.width,
           height: thumb.height,
@@ -359,13 +395,14 @@ export function extractSummaryOutcome(data: unknown): WikipediaLookupOutcome | n
   }
 
   const thumb = summary.thumbnail;
+  const rawDescription = (summary.description ?? '').replace(/\s+/g, ' ').trim();
   const leadImage: ArticleFigure | null =
-    thumb?.source && thumb.width && thumb.height
+    thumb?.source && thumb.width && thumb.height && rawDescription.length >= 12 && !isFallbackImageText(rawDescription)
       ? {
           src: thumb.source,
           originalSrc: summary.originalimage?.source || thumb.source,
-          alt: summary.description || summary.title,
-          caption: summary.description || summary.title,
+          alt: rawDescription,
+          caption: rawDescription,
           attribution: 'Wikimedia Commons · CC BY-SA',
           width: thumb.width,
           height: thumb.height,

@@ -62,7 +62,7 @@ export function DepthJugControl({
         role="radiogroup"
         aria-label="Reading depth"
         aria-busy={isRewriting}
-        className={`flex items-start gap-2.5 select-none transition-opacity duration-200 ${
+        className={`flex items-start gap-2 select-none transition-opacity duration-200 ${
           isLocked ? 'opacity-85' : 'opacity-100'
         }`}
       >
@@ -201,7 +201,7 @@ export function DepthJugControl({
                 aria-disabled={isLocked}
                 onClick={() => !isLocked && onSelectDepth(option.id)}
                 title={option.description}
-                className={`group flex items-center gap-1.5 text-left font-['Archivo'] text-[11px] leading-none tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--orange)] ${
+                className={`group flex items-center gap-1.5 text-left ds-ui text-[11.5px] leading-none tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--orange)] ${
                   isLocked ? 'cursor-wait' : 'cursor-pointer'
                 } ${
                   isActive
@@ -225,17 +225,18 @@ export function DepthJugControl({
       </div>
 
       {depth !== 'standard' && onToggleSourceWording && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onToggleSourceWording}
             aria-pressed={showingSourceWording}
-            className="rounded-full border border-[var(--ink)] bg-[var(--cream-2)] px-2.5 py-1 ds-mono text-[10px] font-semibold text-[var(--ink)] hover:bg-[var(--tan)] cursor-pointer"
+            data-active={showingSourceWording ? 'true' : undefined}
+            className="ds-pill-sm ds-mono text-[10.5px]"
           >
             {showingSourceWording ? 'Show rewrite' : 'Source wording'}
           </button>
           {diffCount > 0 && (
-            <span className="ds-mono text-[10px] text-[var(--sage)]">
+            <span className="ds-mono text-[10px] font-semibold text-[var(--sage)]">
               {diffCount} diffs
             </span>
           )}
@@ -245,7 +246,7 @@ export function DepthJugControl({
       {displayMessage && (
         <p
           aria-live="polite"
-          className="mt-1.5 max-w-[190px] ds-mono text-[10.5px] leading-tight text-[var(--ink-2)]"
+          className="mt-2 max-w-[190px] ds-mono text-[10.5px] leading-tight text-[var(--ink-2)]"
         >
           {displayMessage}
         </p>
@@ -255,7 +256,7 @@ export function DepthJugControl({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-2 inline-flex items-center rounded-full border-2 border-[var(--ink)] bg-[var(--cream-2)] px-3 py-1 font-['Archivo'] text-[11px] font-semibold text-[var(--ink)] shadow-[2px_2px_0px_var(--orange)] transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+          className="ds-pill-sm mt-2"
         >
           Retry
         </button>

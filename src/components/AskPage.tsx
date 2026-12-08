@@ -13,6 +13,7 @@ import { FolioLogoMark } from './ds/FolioLogoMark';
 import { Headline } from './ds/Headline';
 import { PillButton } from './ds/PillButton';
 import { ReceiptStub } from './ds/ReceiptStub';
+import { RevealSection } from './ds/RevealSection';
 import { ThemeToggle } from './ds/ThemeToggle';
 
 interface AskPageProps {
@@ -122,32 +123,34 @@ export function AskPage({
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--cream)] text-[var(--ink)]">
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-6 pt-6 pb-4 sm:px-10">
-        <div className="flex items-center gap-3">
+      <header className="mx-auto flex w-full max-w-[1040px] items-center justify-between gap-4 border-b border-[var(--rule)] px-4 py-5 sm:px-8">
+        <div className="flex items-center gap-6">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)] cursor-pointer"
+            className="inline-flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)] cursor-pointer"
           >
             <FolioLogoMark size={22} />
             <span className="ds-headline-sm text-[22px]">Folio</span>
           </button>
-          <PillButton onClick={onBack} className="min-h-[36px] px-3 text-[12px]">
+          <button type="button" onClick={onBack} className="ds-nav-link">
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back</span>
-          </PillButton>
+            <span>Home</span>
+          </button>
         </div>
 
         <ThemeToggle compact />
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-6 pt-6 pb-20 sm:px-10">
+      <main className="mx-auto w-full max-w-[1024px] flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8 sm:pb-20">
         <div className="mb-8 text-center">
-          <span className="ds-eyebrow flex items-center justify-center gap-1.5">
+          <span className="ds-eyebrow flex items-center justify-center gap-2">
             <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Receipt-Strict Retrieval · Zero Uncited Claims</span>
           </span>
-          <Headline className="mt-2">Ask with receipts</Headline>
+          <Headline align="center" className="mt-2">
+            Ask with receipts
+          </Headline>
         </div>
 
         <form
@@ -155,37 +158,37 @@ export function AskPage({
             e.preventDefault();
             void runAsk(question, scopeTitle);
           }}
-          className="mx-auto max-w-2xl space-y-3"
+          className="mx-auto max-w-2xl space-y-4"
         >
-          <div className="ds-search-shell px-4 py-1.5 gap-2">
+          <div className="ds-search-shell px-4 py-2 gap-2">
             <input
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask a factual question…"
               aria-label="Question"
-              className="w-full bg-transparent font-['Archivo'] text-[15px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              className="w-full min-w-0 bg-transparent ds-ui text-[15px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
             />
             <button
               type="submit"
               disabled={loading || !question.trim()}
-              className="ds-pill-button min-h-[38px] px-4 py-1 text-[12.5px] disabled:opacity-50"
+              className="ds-pill-button shrink-0 disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <Send className="h-4 w-4" aria-hidden="true" />
               <span>{loading ? 'Searching…' : 'Ask'}</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <input
               type="text"
               value={scopeTitle}
               onChange={(e) => setScopeTitle(e.target.value)}
               placeholder="Scope to article (e.g. Photosynthesis)"
               aria-label="Optional article scope"
-              className="w-full sm:w-72 rounded-full border border-[var(--rule)] bg-[var(--cream-2)] px-3.5 py-1.5 font-['Archivo'] text-[12px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none focus:border-[var(--ink)]"
+              className="w-full sm:w-72 rounded-full border border-[var(--rule-strong)] bg-[var(--cream-2)] px-4 py-2 ds-ui text-[12.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--orange)] focus:outline-none focus:ring-2 focus:ring-[var(--orange-soft)]"
             />
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {EXAMPLE_QUESTIONS.map((ex) => (
                 <button
                   key={ex.q}
@@ -195,7 +198,7 @@ export function AskPage({
                     setScopeTitle(ex.article);
                     void runAsk(ex.q, ex.article);
                   }}
-                  className="rounded-full border border-[var(--rule)] bg-[var(--cream-2)] px-2.5 py-1 ds-mono text-[10px] font-semibold text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] cursor-pointer"
+                  className="ds-pill-sm"
                 >
                   {ex.article}
                 </button>
@@ -205,7 +208,7 @@ export function AskPage({
         </form>
 
         {loading && (
-          <div className="mx-auto mt-10 max-w-2xl space-y-3" aria-busy="true">
+          <div className="mx-auto mt-10 max-w-2xl space-y-4" aria-busy="true">
             <div className="h-5 w-full rounded bg-[var(--tan)] animate-pulse" />
             <div className="h-5 w-11/12 rounded bg-[var(--tan)] animate-pulse" />
             <div className="h-5 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
@@ -213,16 +216,16 @@ export function AskPage({
         )}
 
         {error && (
-          <div className="mx-auto mt-8 max-w-2xl rounded-2xl border-2 border-[var(--clay)] bg-[var(--clay-soft)] p-5">
+          <div className="mx-auto mt-8 max-w-2xl rounded-2xl border-2 border-[var(--clay)] bg-[var(--clay-soft)] p-6">
             <p className="ds-body text-[var(--ink)]">{error}</p>
           </div>
         )}
 
         {!loading && askResult && (
-          <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
-            <section className="lg:col-span-7 ds-card-riso rounded-2xl p-6">
+          <RevealSection className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
+            <section className="lg:col-span-7 ds-card-riso p-4 sm:p-6">
               {resolvedTitle && (
-                <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-4">
                   <span className="ds-eyebrow">Grounded in: {resolvedTitle}</span>
                   <a
                     href={buildArticleHref(resolvedTitle)}
@@ -230,41 +233,42 @@ export function AskPage({
                       e.preventDefault();
                       onOpenArticle(resolvedTitle);
                     }}
-                    className="inline-flex items-center gap-1 ds-mono text-[10.5px] font-bold underline decoration-[var(--orange)] underline-offset-4"
+                    className="inline-flex items-center gap-2 ds-mono text-[11px] font-bold underline decoration-[var(--orange)] decoration-2 underline-offset-4"
                   >
                     <span>Read full article</span>
-                    <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
                 </div>
               )}
 
               {!askResult.answerable || askResult.answerSentences.length === 0 ? (
                 <div className="space-y-4">
-                  <p className="font-['Newsreader'] text-[18px] leading-relaxed text-[var(--ink)]">
+                  <p className="ds-serif text-[18px] leading-relaxed text-[var(--ink)]">
                     {askResult.reason ||
                       'The cited sources retrieved for this question do not establish a verified answer.'}
                   </p>
                   {nearestArticles.length > 0 && (
                     <div>
-                      <p className="ds-mono mb-2 text-[10.5px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
+                      <p className="ds-mono mb-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
                         Nearest articles you can inspect directly
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {nearestArticles.map((hit) => (
-                          <PillButton
+                          <button
+                            type="button"
                             key={hit.title}
                             onClick={() => onOpenArticle(hit.title)}
-                            className="min-h-[34px] px-3 py-1 text-[12px]"
+                            className="ds-pill-sm"
                           >
                             {hit.title}
-                          </PillButton>
+                          </button>
                         ))}
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                <p className="font-['Newsreader'] text-[19px] leading-[1.68] text-[var(--ink)]">
+                <p className="ds-serif text-[19px] leading-[1.68] text-[var(--ink)]">
                   {askResult.answerSentences.map((sentence, idx) => {
                     const isActive = activeSentenceIdx === idx;
                     return (
@@ -279,8 +283,8 @@ export function AskPage({
                             onClick={() => setActiveSentenceIdx(idx)}
                             className={`ml-1 inline-flex items-center rounded border px-1 py-[1px] ds-mono text-[10.5px] font-bold align-super cursor-pointer ${
                               isActive
-                                ? 'border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
-                                : 'border-[var(--rule)] bg-[var(--cream-3)] text-[var(--orange)] hover:border-[var(--ink)]'
+                                ? 'border-[var(--rule-strong)] bg-[var(--orange)] text-[#111111]'
+                                : 'border-[var(--rule)] bg-[var(--cream-3)] text-[var(--orange-ink)] hover:border-[var(--orange)]'
                             }`}
                           >
                             [{sentence.refIds.map((r) => referencesById[r]?.label || r).join(',')}]
@@ -312,8 +316,8 @@ export function AskPage({
                   isFocused
                 />
               ) : (
-                <div className="rounded-2xl border border-dashed border-[var(--rule)] bg-[var(--cream-2)] p-5">
-                  <p className="ds-eyebrow mb-1.5">Citation Receipts</p>
+                <div className="rounded-2xl border border-dashed border-[var(--rule-strong)] bg-[var(--cream-2)] p-6">
+                  <p className="ds-eyebrow mb-2">Citation Receipts</p>
                   <p className="ds-body text-[var(--ink-2)]">
                     Every answer sentence carries live encyclopedia citations. Click any mark to
                     inspect its source stub here.
@@ -321,7 +325,7 @@ export function AskPage({
                 </div>
               )}
             </aside>
-          </div>
+          </RevealSection>
         )}
       </main>
 

@@ -30,9 +30,9 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-full border-2 border-[var(--ink)] bg-[var(--cream-3)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] shadow-[3px_3px_0_var(--orange)]"
+      className="no-print fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-full border border-[var(--rule-strong)] bg-[var(--cream-3)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] shadow-[var(--surface-shadow)]"
     >
-      <WifiOff className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" />
+      <WifiOff className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
       <span>Offline edition · Cached articles available</span>
     </div>
   );
@@ -76,9 +76,9 @@ export function PWAInstallButton({ className = '' }: { className?: string }) {
         }
         setDeferredPrompt(null);
       }}
-      className={`ds-pill-button min-h-[38px] px-3.5 py-1.5 text-[12px] ${className}`.trim()}
+      className={`ds-pill-button ${className}`.trim()}
     >
-      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+      <Download className="h-4 w-4" aria-hidden="true" />
       <span>Install Folio</span>
     </button>
   );

@@ -11,6 +11,7 @@ import { KeyFactsTable } from './ds/KeyFactsTable';
 import { PillButton } from './ds/PillButton';
 import { PlateMark } from './ds/PlateMark';
 import { ReceiptStub } from './ds/ReceiptStub';
+import { RevealSection } from './ds/RevealSection';
 import { SourceTierMeter } from './ds/SourceTierMeter';
 import { ThemeToggle } from './ds/ThemeToggle';
 import { TimelinePanel } from './ds/TimelinePanel';
@@ -21,14 +22,14 @@ interface SpecimensPageProps {
 }
 
 const SWATCHES = [
-  { name: 'Cream / Canvas', varName: '--cream', hexLight: '#EFE4D0', hexDark: '#15110C' },
-  { name: 'Cream 2 / Raised', varName: '--cream-2', hexLight: '#F6EEE0', hexDark: '#1E1811' },
-  { name: 'Cream 3 / Receipt Paper', varName: '--cream-3', hexLight: '#FAF4E8', hexDark: '#262018' },
-  { name: 'Ink / Primary', varName: '--ink', hexLight: '#111111', hexDark: '#F3E9D6' },
-  { name: 'Orange / Riso Plate', varName: '--orange', hexLight: '#F4A04A', hexDark: '#F4A04A' },
-  { name: 'Tan / Rules & Secondary', varName: '--tan', hexLight: '#D9CBB0', hexDark: '#2E2619' },
-  { name: 'Clay / Conflict Semantic', varName: '--clay', hexLight: '#B4442A', hexDark: '#E4795A' },
-  { name: 'Sage / Verified Semantic', varName: '--sage', hexLight: '#4B7A47', hexDark: '#8FBE83' },
+  { name: 'Vellum / Obsidian Canvas', varName: '--cream', hexLight: '#F4EFE6', hexDark: '#101113' },
+  { name: 'Raised Sheet / Study Slate', varName: '--cream-2', hexLight: '#FAF7F2', hexDark: '#17181C' },
+  { name: 'Receipt Paper / Slip', varName: '--cream-3', hexLight: '#FFFFFF', hexDark: '#1E2025' },
+  { name: 'Ink / Alabaster Parchment', varName: '--ink', hexLight: '#171614', hexDark: '#ECE7DF' },
+  { name: 'Amber / Candlelight', varName: '--orange', hexLight: '#E58D35', hexDark: '#D8964C' },
+  { name: 'Amber Ink / Accent Text', varName: '--orange-ink', hexLight: '#9A4204', hexDark: '#E8B77D' },
+  { name: 'Clay / Conflict', varName: '--clay', hexLight: '#A33720', hexDark: '#E88B72' },
+  { name: 'Sage / Verified', varName: '--sage', hexLight: '#2C5D2A', hexDark: '#8EC583' },
 ] as const;
 
 export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
@@ -37,76 +38,77 @@ export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--cream)] text-[var(--ink)]">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-6 pt-6 pb-4 sm:px-10">
-        <div className="flex items-center gap-3">
+      <header className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-4 border-b border-[var(--rule)] px-4 py-5 sm:px-8">
+        <div className="flex items-center gap-6">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 rounded-md cursor-pointer"
+            className="inline-flex items-center gap-2.5 rounded-md cursor-pointer"
           >
             <FolioLogoMark size={22} />
             <span className="ds-headline-sm text-[22px]">Folio</span>
           </button>
-          <PillButton onClick={onBack} className="min-h-[36px] px-3 text-[12px]">
+          <button type="button" onClick={onBack} className="ds-nav-link">
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back</span>
-          </PillButton>
+            <span>Home</span>
+          </button>
         </div>
-        <div className="flex items-center gap-3">
-          <PlateMark label="DESIGN SYSTEM 2.0" />
-          <ThemeToggle />
+        <div className="flex items-center gap-4">
+          <PlateMark label="DESIGN SYSTEM 2.0" className="hidden sm:inline-flex" />
+          <ThemeToggle compact />
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 space-y-14 px-6 pt-6 pb-20 sm:px-10">
-        <div className="border-b-2 border-[var(--ink)] pb-6">
+      <main className="mx-auto w-full max-w-[1040px] flex-1 space-y-12 px-4 pt-8 pb-16 sm:px-8 sm:pt-10 sm:pb-20">
+        <div className="border-b border-[var(--rule-strong)] pb-6">
           <span className="ds-eyebrow">Living Print Specimens</span>
           <Headline className="mt-2">Folio System 2.0</Headline>
-          <p className="mt-3 font-['Newsreader'] text-[19px] text-[var(--ink-2)] max-w-[54ch]">
+          <p className="mt-4 ds-serif text-[19px] text-[var(--ink-2)] max-w-[54ch]">
             Every surface, ink variable, reading measure, torn stub, conflict card, and vessel
-            state in Warm Print (Light) and Warm Ink (Dark).
+            state in Warm Vellum (Light) and Nocturnal Study (Dark).
           </p>
         </div>
 
         {/* Ink Swatches */}
-        <section>
-          <span className="ds-eyebrow block mb-3">01 / Semantic Inks</span>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <RevealSection>
+          <span className="ds-eyebrow block mb-4">01 / Semantic Inks</span>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             {SWATCHES.map((s) => (
-              <div key={s.name} className="ds-card-riso rounded-xl p-3">
+              <div key={s.name} className="ds-card-riso ds-card-riso-interactive p-4">
                 <div
-                  className="mb-2.5 h-12 w-full rounded-lg border border-[var(--ink)]"
+                  className="mb-3 h-12 w-full rounded-lg border border-[var(--rule-strong)]"
                   style={{ backgroundColor: `var(${s.varName})` }}
                 />
-                <p className="font-['Archivo'] text-[12px] font-bold">{s.name}</p>
-                <p className="ds-mono text-[10px] text-[var(--ink-3)]">
+                <p className="ds-ui text-[12.5px] font-semibold">{s.name}</p>
+                <p className="ds-mono mt-0.5 text-[10px] text-[var(--ink-3)]">
                   {s.hexLight} · {s.hexDark}
                 </p>
               </div>
             ))}
           </div>
-        </section>
+        </RevealSection>
 
         {/* Typography Hierarchy */}
-        <section className="ds-card-riso rounded-2xl p-6 space-y-4">
-          <span className="ds-eyebrow block">02 / Four-Family Typographic Architecture</span>
-          <p className="ds-headline text-[42px]">Anton Display Specimen</p>
-          <h2 className="ds-section-heading">Newsreader H2 Section Heading (2px offset)</h2>
+        <RevealSection className="ds-card-riso p-5 sm:p-7 space-y-5">
+          <span className="ds-eyebrow block">02 / 2+1 Typographic Architecture</span>
+          <p className="ds-headline text-[36px] sm:text-[44px]">Fraunces Optical Display</p>
+          <h2 className="ds-section-heading">Section Heading · Hairline Discipline</h2>
           <p className="ds-article-prose ds-drop-cap">
-            Newsreader carries long-form reading cleanly at 19.5px over 1.68 leading with a 66ch
-            measure, paired with Archivo 600 UI pills and JetBrains Mono provenance marks.
+            Fraunces carries both sculptural display and long-form reading at 19px over 1.70
+            leading with a 68ch measure, paired with Plus Jakarta Sans UI controls and JetBrains
+            Mono provenance marks.
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <PillButton>Archivo 700 Pill Button</PillButton>
-            <span className="ds-mono text-[11px] font-bold text-[var(--orange)]">
+          <div className="flex flex-wrap items-center gap-4 pt-2">
+            <PillButton>Plus Jakarta Sans Control</PillButton>
+            <span className="ds-mono text-[11px] font-bold text-[var(--orange-ink)]">
               [12] JetBrains Mono Provenance Mark
             </span>
           </div>
-        </section>
+        </RevealSection>
 
         {/* Interactive Components */}
-        <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="ds-card-riso rounded-2xl p-6 space-y-4">
+        <RevealSection className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="ds-card-riso p-5 sm:p-6 space-y-4">
             <span className="ds-eyebrow block">03 / Depth Jug &amp; Tier Meter</span>
             <DepthJugControl
               variant="inline"
@@ -157,7 +159,7 @@ export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
               isFocused
             />
           </div>
-        </section>
+        </RevealSection>
 
         <ConflictCard
           id="specimen-conflict"

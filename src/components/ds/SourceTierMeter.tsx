@@ -19,7 +19,7 @@ export function SourceTierMeter({
       ? 'ds-badge-sage'
       : stance === 'contradicts'
         ? 'ds-badge-clay'
-        : 'border border-[var(--ink)] bg-[var(--cream-2)] text-[var(--ink)]';
+        : 'border border-[var(--rule-strong)] bg-[var(--cream-2)] text-[var(--ink)]';
 
   const stanceLabel =
     stance === 'supports'
@@ -52,7 +52,7 @@ export function SourceTierMeter({
           <span
             key={idx}
             aria-hidden="true"
-            className={`h-2 w-2 rounded-full border border-[var(--ink)] ${
+            className={`h-2 w-2 rounded-full border border-[var(--rule-strong)] ${
               idx <= reliability ? 'bg-[var(--orange)]' : 'bg-transparent opacity-35'
             }`}
           />

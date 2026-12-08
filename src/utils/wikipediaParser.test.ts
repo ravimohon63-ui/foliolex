@@ -13,6 +13,8 @@ import {
   extractSearchTitlesAndSuggestion,
   extractSummaryFromRestResponse,
   extractSummaryOutcome,
+  isFallbackImageText,
+  isValidFigurePlate,
   parseQueryFromSearchParams,
   parseWikipediaExtract,
   parseWikipediaOpensearchResponse,
@@ -232,4 +234,45 @@ test('opensearch URL builder, response parser, and disambiguation query outcome 
     titles: ['Origin of language', 'Original sin'],
     suggestion: 'origami',
   });
+});
+
+test('isFallbackImageText and isValidFigurePlate reject generic alts and short captions', () => {
+  assert.equal(isFallbackImageText('Article illustration'), true);
+  assert.equal(isFallbackImageText('Q1 pic'), true);
+  assert.equal(isFallbackImageText(''), true);
+  assert.equal(isFallbackImageText('Portrait of Ada Byron aged four'), false);
+
+  assert.equal(
+    isValidFigurePlate({
+      src: 'https://upload.wikimedia.org/commons/a.jpg',
+      originalSrc: 'https://upload.wikimedia.org/commons/a.jpg',
+      alt: 'Article illustration',
+      caption: 'Article illustration',
+      width: 400,
+      height: 300,
+    }),
+    false,
+  );
+  assert.equal(
+    isValidFigurePlate({
+      src: 'https://upload.wikimedia.org/commons/a.jpg',
+      originalSrc: 'https://upload.wikimedia.org/commons/a.jpg',
+      alt: 'Too short',
+      caption: 'Too short',
+      width: 400,
+      height: 300,
+    }),
+    false,
+  );
+  assert.equal(
+    isValidFigurePlate({
+      src: 'https://upload.wikimedia.org/commons/a.jpg',
+      originalSrc: 'https://upload.wikimedia.org/commons/a.jpg',
+      alt: 'Refer to caption',
+      caption: 'The size of Saturn compared to Earth',
+      width: 400,
+      height: 300,
+    }),
+    true,
+  );
 });

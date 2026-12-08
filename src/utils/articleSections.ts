@@ -1,4 +1,12 @@
-import type { ArticleBlock } from './wikipediaParser.ts';
+import type {
+  InlineEntityMention,
+  SentenceReceipt,
+} from './sourceReceipts.ts';
+import {
+  isValidFigurePlate,
+  type ArticleBlock,
+  type ArticleFigure,
+} from './wikipediaParser.ts';
 
 export interface ArticleSection {
   id: string;
@@ -88,6 +96,176 @@ export function groupArticleIntoSections(
   }
 
   return sections;
+}
+
+/**
+ * Merges consecutive short paragraphs within the same section (never crossing headings).
+ * While the accumulated paragraph is shorter than `minChars` (420), merges the next
+ * consecutive paragraph if doing so keeps the merged text <= `maxChars` (900).
+ * Combines `sentences` arrays in reading order so source receipts remain intact.
+ */
+export function mergeShortParagraphsInSections(
+  blocks: readonly ArticleBlock[],
+  minChars = 420,
+  maxChars = 900,
+): ArticleBlock[] {
+  if (!Array.isArray(blocks) || blocks.length === 0) {
+    return [];
+  }
+
+  const merged: ArticleBlock[] = [];
+  let pending: ArticleBlock | null = null;
+
+  const flushPending = () => {
+    if (pending) {
+      merged.push(pending);
+      pending = null;
+    }
+  };
+
+  for (const block of blocks) {
+    if (block.type !== 'paragraph') {
+      flushPending();
+      merged.push(block);
+      continue;
+    }
+
+    const cleanText = block.text.trim();
+    if (!cleanText) {
+      continue;
+    }
+
+    const cloned: ArticleBlock = {
+      type: 'paragraph',
+      text: cleanText,
+      sentences: block.sentences
+        ? block.sentences.map((s: SentenceReceipt) => ({
+            ...s,
+            refIds: [...s.refIds],
+            entities: s.entities
+              ? s.entities.map((ent: InlineEntityMention) => ({ ...ent }))
+              : undefined,
+          }))
+        : undefined,
+    };
+
+    if (!pending) {
+      pending = cloned;
+      continue;
+    }
+
+    const combinedLength = pending.text.length + 1 + cloned.text.length;
+    if (pending.text.length < minChars && combinedLength <= maxChars) {
+      const prevText = pending.text;
+      pending.text = `${prevText} ${cloned.text}`;
+      if (pending.sentences || cloned.sentences) {
+        const leftSentences = pending.sentences ?? [{ text: prevText, refIds: [] }];
+        const rightSentences = cloned.sentences ?? [{ text: cloned.text, refIds: [] }];
+        pending.sentences = [...leftSentences, ...rightSentences];
+      }
+      continue;
+    }
+
+    flushPending();
+    pending = cloned;
+  }
+
+  flushPending();
+  return merged;
+}
+
+export function getSectionTextLength(section: ArticleSection): number {
+  return section.blocks.reduce((sum, block) => {
+    if (block.type !== 'paragraph') {
+      return sum;
+    }
+    return sum + block.text.length;
+  }, 0);
+}
+
+function normalizeImageDedupKey(src: string): string {
+  const withoutQuery = src.split('?')[0] ?? src;
+  const lastSegment = withoutQuery.split('/').pop() ?? withoutQuery;
+  return lastSegment.replace(/^\d+px-/, '').toLowerCase();
+}
+
+export interface AssignedSectionFigure {
+  figure: ArticleFigure;
+  float: 'left' | 'right';
+  isLead: boolean;
+}
+
+/**
+ * Assigns validated captioned image plates ONLY to sections exceeding `minSectionChars` (700)
+ * and alternates float alignment (`right`, `left`, ...) across rendered plates.
+ */
+export function assignFiguresToSections(
+  sections: readonly ArticleSection[],
+  leadImage: ArticleFigure | null | undefined,
+  inlineFigures: readonly ArticleFigure[],
+  minSectionChars = 700,
+): Array<AssignedSectionFigure | null> {
+  const result: Array<AssignedSectionFigure | null> = new Array(sections.length).fill(null);
+  const validLead = isValidFigurePlate(leadImage, true) ? leadImage! : null;
+  const leadKey = validLead ? normalizeImageDedupKey(validLead.src) : null;
+
+  const availableInline = inlineFigures.filter((fig) => {
+    if (!isValidFigurePlate(fig, true)) {
+      return false;
+    }
+    if (leadKey && normalizeImageDedupKey(fig.src) === leadKey) {
+      return false;
+    }
+    return true;
+  });
+
+  const usedInlineIndices = new Set<number>();
+  let renderedCount = 0;
+
+  for (let i = 0; i < sections.length; i += 1) {
+    const section = sections[i];
+    if (getSectionTextLength(section) <= minSectionChars) {
+      continue;
+    }
+
+    const isIntro = !section.numberLabel || !section.title;
+
+    if (isIntro && validLead) {
+      result[i] = {
+        figure: validLead,
+        float: renderedCount % 2 === 0 ? 'right' : 'left',
+        isLead: true,
+      };
+      renderedCount += 1;
+      continue;
+    }
+
+    let pickedIdx = -1;
+    if (section.title) {
+      const targetTitle = section.title.toLowerCase().trim();
+      pickedIdx = availableInline.findIndex(
+        (fig, idx) =>
+          !usedInlineIndices.has(idx) &&
+          (fig.sectionTitle ?? '').toLowerCase().trim() === targetTitle,
+      );
+    }
+
+    if (pickedIdx === -1) {
+      pickedIdx = availableInline.findIndex((_, idx) => !usedInlineIndices.has(idx));
+    }
+
+    if (pickedIdx !== -1) {
+      usedInlineIndices.add(pickedIdx);
+      result[i] = {
+        figure: availableInline[pickedIdx],
+        float: renderedCount % 2 === 0 ? 'right' : 'left',
+        isLead: isIntro && i === 0,
+      };
+      renderedCount += 1;
+    }
+  }
+
+  return result;
 }
 
 /**

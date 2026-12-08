@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { Search, X } from 'lucide-react';
+import { ArrowUpRight, Search, X } from 'lucide-react';
 import { fetchWikipediaOpensearch } from '../../services/wikipedia';
 
 interface SearchBarProps {
@@ -144,8 +144,8 @@ export function SearchBar({
         onSubmit={handleSubmit}
         className={`ds-search-shell w-full ${
           isLarge
-            ? 'min-h-[56px] sm:min-h-[60px] px-5 sm:px-6 gap-3.5'
-            : 'px-4 gap-2.5'
+            ? 'min-h-[54px] sm:min-h-[60px] px-4 sm:px-6 gap-3'
+            : 'px-4 gap-2'
         }`}
       >
         <label htmlFor={inputId} className="sr-only">
@@ -153,7 +153,7 @@ export function SearchBar({
         </label>
         <Search
           aria-hidden="true"
-          className={`${isLarge ? 'w-5 h-5' : 'w-4 h-4'} shrink-0 text-[var(--ink)]`}
+          className={`${isLarge ? 'w-5 h-5' : 'w-4 h-4'} shrink-0 text-[var(--orange-ink)]`}
           strokeWidth={1.75}
         />
         <input
@@ -182,7 +182,7 @@ export function SearchBar({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           aria-label="Search"
-          className={`w-full min-w-0 bg-transparent text-[var(--ink)] placeholder:text-[var(--ink-3)] font-['Archivo'] font-semibold leading-tight tracking-[-0.015em] focus:outline-none ${
+          className={`ds-ui w-full min-w-0 bg-transparent text-[var(--ink)] placeholder:text-[var(--ink-3)] font-medium leading-tight tracking-[-0.01em] focus:outline-none ${
             isLarge ? 'text-[15px] sm:text-[16px]' : 'text-[13px]'
           }`}
         />
@@ -198,7 +198,7 @@ export function SearchBar({
               resolvedInputRef.current?.focus();
             }}
             aria-label="Clear search"
-            className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--ink)] hover:bg-[var(--orange)] hover:text-[#111111] transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+            className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--ink-2)] hover:bg-[var(--tan)] hover:text-[var(--ink)] transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
           >
             <X aria-hidden="true" className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
@@ -210,7 +210,7 @@ export function SearchBar({
           id={listboxId}
           role="listbox"
           aria-label="Search suggestions"
-          className="absolute left-0 right-0 top-full z-40 mt-2.5 flex flex-col gap-1.5"
+          className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-3)] divide-y divide-[var(--rule-2)] shadow-[var(--surface-shadow-hover)]"
         >
           {suggestions.map((suggestion, idx) => {
             const isActive = idx === activeIndex;
@@ -225,15 +225,16 @@ export function SearchBar({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => selectSuggestion(suggestion)}
-                  className={`w-full rounded-full border-2 border-[var(--ink)] px-4 py-2 text-left font-['Archivo'] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink)] shadow-[2px_2px_0px_var(--orange)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-                    isLarge ? 'text-[14px]' : 'text-[12.5px]'
+                  className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left whitespace-normal break-words ds-ui font-medium leading-snug text-[var(--ink)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
+                    isLarge ? 'text-[14px]' : 'text-[13px]'
                   } ${
                     isActive
                       ? 'bg-[var(--tan)]'
-                      : 'bg-[var(--cream-3)] hover:bg-[var(--tan)]'
+                      : 'hover:bg-[var(--cream-2)]'
                   }`}
                 >
-                  {suggestion}
+                  <span>{suggestion}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
                 </button>
               </li>
             );

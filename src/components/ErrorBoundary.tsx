@@ -44,10 +44,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div
           role="alert"
-          className="ds-card-riso rounded-2xl p-4 text-left"
+          className="ds-card-riso p-4 text-left"
         >
-          <p className="ds-eyebrow mb-1">Plate notice</p>
-          <p className="ds-body text-sm opacity-85">
+          <p className="ds-eyebrow mb-2">Plate notice</p>
+          <p className="ds-body text-sm text-[var(--ink-2)]">
             {this.props.regionLabel
               ? `${this.props.regionLabel} could not be displayed.`
               : 'This panel could not be displayed.'}
@@ -55,7 +55,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <button
             type="button"
             onClick={this.handleRecover}
-            className="ds-pill-button mt-3 min-h-[34px] px-3.5 py-1.5 text-xs"
+            className="ds-pill-sm mt-4"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Reload panel</span>
@@ -67,15 +67,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div
         role="alert"
-        className="flex min-h-screen flex-col items-center justify-center bg-[var(--cream)] px-6 py-16 text-center text-[var(--ink)]"
+        className="flex min-h-screen flex-col items-center justify-center bg-[var(--cream)] px-4 py-16 text-center text-[var(--ink)]"
       >
-        <div className="ds-card-riso max-w-md rounded-2xl p-8">
+        <div className="ds-card-riso max-w-md p-8">
           <p className="ds-eyebrow mb-2">Press interruption</p>
-          <h1 className="ds-headline-sm mb-3 text-4xl">Something slipped off the plate</h1>
+          <h1 className="ds-headline-sm mb-4 text-4xl">Something slipped off the plate</h1>
           <p className="ds-body mb-6 text-sm leading-relaxed text-[var(--ink-2)]">
             {this.state.errorMessage}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <button
               type="button"
               onClick={this.handleRecover}

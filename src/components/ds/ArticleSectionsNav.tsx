@@ -62,7 +62,7 @@ export function ArticleSectionsNav({
         aria-expanded={isOpen}
         aria-controls={menuId}
         onClick={() => setIsOpen((prev) => !prev)}
-        className="inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] bg-[var(--cream-2)] px-4 py-1.5 font-['Archivo'] text-[12px] font-bold leading-none tracking-[-0.01em] text-[var(--ink)] shadow-[2px_2px_0px_var(--orange)] transition-transform duration-150 hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[1px] active:translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--orange)]"
+        className="ds-pill-sm"
       >
         <span>Sections</span>
         <ChevronDown
@@ -78,7 +78,7 @@ export function ArticleSectionsNav({
         <nav
           id={menuId}
           aria-label="Article sections"
-          className="absolute left-0 top-full z-30 mt-2.5 w-[min(86vw,320px)] max-h-[52vh] overflow-y-auto rounded-2xl border-2 border-[var(--ink)] bg-[var(--cream-3)] p-2 text-left shadow-[3px_3px_0px_var(--orange)]"
+          className="absolute left-0 top-full z-30 mt-2 w-[min(86vw,320px)] max-h-[52vh] overflow-y-auto rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-3)] p-2 text-left shadow-[var(--surface-shadow-hover)]"
         >
           <ul className="divide-y divide-[var(--rule-2)]">
             {numberedSections.map((section) => (
@@ -89,12 +89,12 @@ export function ArticleSectionsNav({
                     setIsOpen(false);
                     onSelectSection(section.id);
                   }}
-                  className="flex w-full items-baseline gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-[var(--tan)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                  className="flex w-full items-baseline gap-4 rounded-xl px-4 py-2 text-left transition-colors hover:bg-[var(--tan)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
                 >
-                  <span className="ds-mono shrink-0 text-[11px] font-bold tracking-[0.06em] text-[var(--orange)]">
+                  <span className="ds-mono shrink-0 text-[11px] font-bold tracking-[0.06em] text-[var(--orange-ink)]">
                     {section.numberLabel}
                   </span>
-                  <span className="font-['Archivo'] text-[13px] font-semibold leading-snug text-[var(--ink)]">
+                  <span className="ds-ui text-[13px] font-semibold leading-snug text-[var(--ink)]">
                     {section.title}
                   </span>
                 </button>

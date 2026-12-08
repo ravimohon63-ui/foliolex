@@ -7,11 +7,15 @@ import {
   parseAnnotatedParagraphSentences,
   type ArticleReference,
 } from '../utils/sourceReceipts';
-import type {
-  ArticleBlock,
-  ArticleFigure,
-  DisambiguationOption,
+import { mergeShortParagraphsInSections } from '../utils/articleSections';
+import {
+  isFallbackImageText,
+  type ArticleBlock,
+  type ArticleFigure,
+  type DisambiguationOption,
 } from '../utils/wikipediaParser';
+
+export { mergeShortParagraphsInSections, isFallbackImageText };
 
 export interface WikipediaParsedReceiptsResult {
   blocks: ArticleBlock[];
@@ -130,13 +134,39 @@ function serializeInlineWithRefTokens(
   return output;
 }
 
-function extractFiguresFromHtmlRoot(root: Element, maxFigures = 3): ArticleFigure[] {
+function extractCleanFigcaption(el: Element): string {
+  const capEl = el.querySelector('figcaption, .thumbcaption');
+  if (!capEl) {
+    return '';
+  }
+  const clone = capEl.cloneNode(true) as Element;
+  clone.querySelectorAll('style, script, sup.reference, .magnify').forEach((n) => n.remove());
+  return (clone.textContent ?? '')
+    .replace(/\[\d+\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractFiguresFromHtmlRoot(root: Element, maxFigures = 6): ArticleFigure[] {
   const figures: ArticleFigure[] = [];
   const seenSrc = new Set<string>();
+  let currentSectionTitle: string | undefined;
 
-  const candidates = Array.from(root.querySelectorAll('figure, .thumbinner'));
-  for (const el of candidates) {
-    if (el.closest('.infobox, .navbox, .vertical-navbox, .metadata, .sistersitebox')) {
+  const nodes = Array.from(root.querySelectorAll('h2, figure, .thumbinner'));
+  for (const el of nodes) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'h2') {
+      if (el.closest('.toc, #toc, .navbox, .infobox')) {
+        continue;
+      }
+      const h2Text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (h2Text && !BACK_MATTER_HEADINGS.has(h2Text.toLowerCase())) {
+        currentSectionTitle = h2Text;
+      }
+      continue;
+    }
+
+    if (el.closest('.infobox, .navbox, .vertical-navbox, .metadata, .sistersitebox, .hatnote, .ambox')) {
       continue;
     }
     const img = el.querySelector('img');
@@ -155,7 +185,9 @@ function extractFiguresFromHtmlRoot(root: Element, maxFigures = 3): ArticleFigur
 
     if (
       seenSrc.has(src) ||
-      /\.svg(?:\?|$)/i.test(src) && /flag|icon|symbol|logo|OOjs/i.test(src)
+      /flag|icon|symbol|logo|OOjs|placeholder|replace_this_image|no_image|ambox|question_book|stub_icon/i.test(
+        src,
+      )
     ) {
       continue;
     }
@@ -166,13 +198,22 @@ function extractFiguresFromHtmlRoot(root: Element, maxFigures = 3): ArticleFigur
       continue;
     }
 
-    const figcaption =
-      el.querySelector('figcaption, .thumbcaption')?.textContent?.replace(/\s+/g, ' ').trim() ??
-      '';
-    const alt = img.getAttribute('alt')?.trim() || figcaption || 'Article illustration';
-    if (!figcaption && !alt) {
+    const figcaption = extractCleanFigcaption(el);
+    const rawAlt = (img.getAttribute('alt') ?? '').replace(/\s+/g, ' ').trim();
+
+    // Skip any image with no real caption (< 12 chars) or placeholder/fallback text
+    if (figcaption.length < 12 || isFallbackImageText(figcaption)) {
       continue;
     }
+
+    // Reject explicit fallback/placeholder alts (like "Q1 pic" or "Article illustration"),
+    // while permitting standard Wikimedia accessibility string "Refer to caption" alongside a real figcaption.
+    const isBenignRefer = /^refer\s+to\s+caption$/i.test(rawAlt);
+    if (rawAlt && isFallbackImageText(rawAlt) && !isBenignRefer) {
+      continue;
+    }
+
+    const alt = rawAlt && !isBenignRefer ? rawAlt : figcaption;
 
     const originalAnchor = el.querySelector('a[href*="/wiki/File:"]');
     const fileHref = originalAnchor?.getAttribute('href');
@@ -187,10 +228,11 @@ function extractFiguresFromHtmlRoot(root: Element, maxFigures = 3): ArticleFigur
       src,
       originalSrc,
       alt,
-      caption: figcaption || alt,
+      caption: figcaption,
       attribution: 'Wikimedia Commons',
       width,
       height,
+      sectionTitle: currentSectionTitle,
     });
 
     if (figures.length >= maxFigures) {
@@ -238,7 +280,7 @@ export function parseWikipediaHtmlToBlocksAndReferences(
   }
 
   // Extract inline Wikimedia figures before cleaning non-prose boxes
-  const figures = extractFiguresFromHtmlRoot(root, 3);
+  const figures = extractFiguresFromHtmlRoot(root, 6);
 
   // 2. Remove non-prose elements from a working copy before scanning headings & paragraphs
   const proseRoot = root.cloneNode(true) as Element;
@@ -327,7 +369,7 @@ export function parseWikipediaHtmlToBlocksAndReferences(
   }
 
   return {
-    blocks: pruned,
+    blocks: mergeShortParagraphsInSections(pruned, 420, 900),
     referencesById,
     figures,
   };

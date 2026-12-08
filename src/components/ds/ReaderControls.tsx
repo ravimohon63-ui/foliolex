@@ -77,9 +77,9 @@ export function ReaderControls({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="Typography and reader settings"
-        className="ds-pill-button min-h-[38px] px-3 py-1.5 text-[12px]"
+        className="ds-pill-button"
       >
-        <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+        <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline">Type</span>
       </button>
 
@@ -87,9 +87,9 @@ export function ReaderControls({
         <div
           role="dialog"
           aria-label="Reading typography preferences"
-          className="absolute right-0 top-full z-40 mt-2 w-[272px] rounded-2xl border-2 border-[var(--ink)] bg-[var(--cream-3)] p-4 text-[var(--ink)] shadow-[4px_4px_0_var(--orange)]"
+          className="absolute right-0 top-full z-40 mt-2 w-[276px] rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-3)] p-4 text-[var(--ink)] shadow-[var(--surface-shadow-hover)]"
         >
-          <div className="mb-3 flex items-center justify-between border-b border-[var(--rule)] pb-2">
+          <div className="mb-4 flex items-center justify-between border-b border-[var(--rule)] pb-2.5">
             <span className="ds-eyebrow">Reader Craft</span>
             <button
               type="button"
@@ -101,45 +101,45 @@ export function ReaderControls({
             </button>
           </div>
 
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             <div>
-              <p className="ds-mono mb-1.5 text-[10px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
+              <p className="ds-mono mb-2 text-[10px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
                 Typeface
               </p>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 {(['serif', 'sans'] as const).map((font) => (
                   <button
                     key={font}
                     type="button"
                     aria-pressed={prefs.font === font}
                     onClick={() => onChangePrefs({ ...prefs, font })}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[12px] font-bold cursor-pointer ${
+                    className={`rounded-lg border px-2 py-2 ds-ui text-[12px] font-semibold cursor-pointer transition-colors ${
                       prefs.font === font
                         ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--cream)]'
-                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)]'
+                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)] hover:border-[var(--orange)]'
                     }`}
                   >
-                    {font === 'serif' ? 'Newsreader' : 'Archivo'}
+                    {font === 'serif' ? 'Fraunces' : 'Jakarta Sans'}
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
-              <p className="ds-mono mb-1.5 text-[10px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
+              <p className="ds-mono mb-2 text-[10px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
                 Size
               </p>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-2">
                 {(['sm', 'md', 'lg'] as const).map((sz) => (
                   <button
                     key={sz}
                     type="button"
                     aria-pressed={prefs.size === sz}
                     onClick={() => onChangePrefs({ ...prefs, size: sz })}
-                    className={`rounded-lg border px-2 py-1 ds-mono text-[11px] font-bold uppercase cursor-pointer ${
+                    className={`rounded-lg border px-2 py-1.5 ds-mono text-[11px] font-bold uppercase cursor-pointer transition-colors ${
                       prefs.size === sz
-                        ? 'border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
-                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)]'
+                        ? 'border-[var(--orange)] bg-[var(--orange)] text-[#111111]'
+                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)] hover:border-[var(--orange)]'
                     }`}
                   >
                     {sz}
@@ -149,20 +149,20 @@ export function ReaderControls({
             </div>
 
             <div>
-              <p className="ds-mono mb-1.5 text-[10px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
+              <p className="ds-mono mb-2 text-[10px] uppercase tracking-[0.1em] text-[var(--ink-3)]">
                 Line Height
               </p>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-2">
                 {(['compact', 'normal', 'relaxed'] as const).map((ld) => (
                   <button
                     key={ld}
                     type="button"
                     aria-pressed={prefs.leading === ld}
                     onClick={() => onChangePrefs({ ...prefs, leading: ld })}
-                    className={`rounded-lg border px-2 py-1 ds-mono text-[10px] font-bold uppercase cursor-pointer ${
+                    className={`rounded-lg border px-2 py-1.5 ds-mono text-[10px] font-bold uppercase cursor-pointer transition-colors ${
                       prefs.leading === ld
-                        ? 'border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
-                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)]'
+                        ? 'border-[var(--orange)] bg-[var(--orange)] text-[#111111]'
+                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)] hover:border-[var(--orange)]'
                     }`}
                   >
                     {ld}
@@ -171,7 +171,7 @@ export function ReaderControls({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-[var(--rule)] pt-3">
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--rule)] pt-4">
               <ThemeToggle />
               <button
                 type="button"
@@ -180,7 +180,7 @@ export function ReaderControls({
                   onOpenShortcuts();
                 }}
                 aria-label="Keyboard shortcuts"
-                className="ds-pill-button min-h-[38px] px-3 py-1 text-[11px]"
+                className="ds-pill-sm"
               >
                 <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>?</span>
@@ -195,7 +195,8 @@ export function ReaderControls({
                   onToggleFocus();
                 }}
                 aria-pressed={focusMode}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ink)] bg-[var(--cream-2)] px-2.5 py-2 text-[11.5px] font-bold cursor-pointer hover:bg-[var(--tan)]"
+                data-active={focusMode ? 'true' : undefined}
+                className="ds-pill-sm"
               >
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Focus (F)</span>
@@ -206,7 +207,7 @@ export function ReaderControls({
                   setOpen(false);
                   onPrint();
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ink)] bg-[var(--cream-2)] px-2.5 py-2 text-[11.5px] font-bold cursor-pointer hover:bg-[var(--tan)]"
+                className="ds-pill-sm"
               >
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Print PDF</span>
@@ -254,16 +255,16 @@ export function ShortcutsSheet({ open, onClose }: ShortcutsSheetProps) {
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-black/45"
+        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
       />
       <section
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard shortcuts"
-        className="relative z-10 w-full max-w-md rounded-2xl border-2 border-[var(--ink)] bg-[var(--cream)] p-6 text-[var(--ink)] shadow-[4px_4px_0_var(--orange)]"
+        className="ds-card-riso relative z-10 w-full max-w-md bg-[var(--cream-2)] p-6 text-[var(--ink)] shadow-[var(--surface-shadow-hover)]"
       >
-        <div className="mb-4 flex items-center justify-between border-b border-[var(--rule)] pb-3">
-          <span className="ds-eyebrow flex items-center gap-1.5">
+        <div className="mb-4 flex items-center justify-between border-b border-[var(--rule)] pb-4">
+          <span className="ds-eyebrow flex items-center gap-2">
             <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Keyboard Map</span>
           </span>
@@ -277,16 +278,16 @@ export function ShortcutsSheet({ open, onClose }: ShortcutsSheetProps) {
           </button>
         </div>
 
-        <ul className="space-y-2.5">
+        <ul className="space-y-2">
           {SHORTCUTS.map((item) => (
             <li
               key={item.key}
               className="flex items-center justify-between gap-4 border-b border-[var(--rule-2)] pb-2 last:border-none"
             >
-              <span className="font-['Archivo'] text-[13px] font-medium text-[var(--ink-2)]">
+              <span className="ds-ui text-[13px] font-medium text-[var(--ink-2)]">
                 {item.desc}
               </span>
-              <kbd className="rounded-md border border-[var(--ink)] bg-[var(--cream-3)] px-2 py-0.5 ds-mono text-[11px] font-bold text-[var(--ink)] shadow-[1px_1px_0_var(--orange)]">
+              <kbd className="rounded-md border border-[var(--rule-strong)] bg-[var(--cream-3)] px-2 py-0.5 ds-mono text-[11px] font-semibold text-[var(--ink)]">
                 {item.key}
               </kbd>
             </li>

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { HomePage } from './components/HomePage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SearchCommand } from './components/ds/SearchCommand';
@@ -332,13 +333,17 @@ export default function App() {
   }
 
   return (
-    <ErrorBoundary>
-      {content}
-      <SearchCommand
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        onNavigate={navigateToHref}
-      />
-    </ErrorBoundary>
+    <LazyMotion features={domAnimation}>
+      <MotionConfig reducedMotion="user">
+        <ErrorBoundary>
+          {content}
+          <SearchCommand
+            open={commandOpen}
+            onClose={() => setCommandOpen(false)}
+            onNavigate={navigateToHref}
+          />
+        </ErrorBoundary>
+      </MotionConfig>
+    </LazyMotion>
   );
 }

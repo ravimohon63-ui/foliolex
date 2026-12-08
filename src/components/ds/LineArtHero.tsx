@@ -1,21 +1,36 @@
 import { useId } from 'react';
+import { m, useReducedMotion } from 'motion/react';
 
 export function LineArtHero({ className }: { className?: string } = {}) {
   const rawId = useId();
+  const prefersReduced = useReducedMotion();
   const filterId = `riso-hero-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   return (
-    <svg
-      role="img"
-      aria-label="Hand-inked illustration of a vintage desk lamp leaning over an open book with a warm orange glow spilling onto the pages"
-      viewBox="24 26 312 232"
-      fill="none"
-      className={
-        className
-          ? `mx-auto select-none overflow-visible ${className}`
-          : 'h-[38svh] sm:h-[48svh] max-h-[435px] min-h-[220px] w-auto max-w-full mx-auto select-none overflow-visible'
+    <m.div
+      animate={prefersReduced ? undefined : { y: [0, -7, 0] }}
+      transition={
+        prefersReduced
+          ? undefined
+          : {
+              duration: 4.4,
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }
       }
+      className="mx-auto w-full"
     >
+      <svg
+        role="img"
+        aria-label="Hand-inked illustration of a vintage desk lamp leaning over an open book with a warm orange glow spilling onto the pages"
+        viewBox="24 26 312 232"
+        fill="none"
+        className={
+          className
+            ? `mx-auto select-none overflow-visible ${className}`
+            : 'h-[38svh] sm:h-[48svh] max-h-[435px] min-h-[220px] w-auto max-w-full mx-auto select-none overflow-visible'
+        }
+      >
       <defs>
         <filter
           id={filterId}
@@ -68,7 +83,7 @@ export function LineArtHero({ className }: { className?: string } = {}) {
         {/* Orange glow cone spilling from lamp shade onto the open pages, offset +3.5px x, +4px y */}
         <path
           d="M154 98 C178 105, 202 104, 224 95 C255 130, 282 166, 304 203 C268 216, 224 222, 168 220 C152 197, 142 175, 138 156 C142 135, 148 115, 154 98 Z"
-          fill="#F4A04A"
+          fill="var(--orange)"
           fillOpacity="0.88"
           transform="translate(3.5, 4)"
         />
@@ -76,7 +91,7 @@ export function LineArtHero({ className }: { className?: string } = {}) {
         {/* Warm orange highlight on lamp cap & bulb rim, offset +3px x, +3.5px y */}
         <path
           d="M167 45 C172 36, 183 34, 191 40 C186 46, 174 47, 167 45 Z"
-          fill="#F4A04A"
+          fill="var(--orange)"
           transform="translate(3, 3.5)"
         />
       </g>
@@ -284,5 +299,6 @@ export function LineArtHero({ className }: { className?: string } = {}) {
         strokeLinecap="round"
       />
     </svg>
+    </m.div>
   );
 }

@@ -74,25 +74,25 @@ export function StickyNotesDrawer({
         ref={drawerRef}
         role="dialog"
         aria-label="Article sticky notes"
-        className="ds-drawer-slide-in relative z-10 flex h-full w-[min(86vw,310px)] flex-col border-l-2 border-[var(--ink)] bg-[var(--cream)] p-5 shadow-[-4px_0px_0px_var(--orange)]"
+        className="ds-drawer-slide-in relative z-10 flex h-full w-[min(88vw,320px)] flex-col border-l border-[var(--rule-strong)] bg-[var(--cream)] p-4 sm:p-6 shadow-[var(--surface-shadow-hover)]"
       >
-        <div className="mb-5 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
-          <span className="font-['Archivo'] text-[13px] font-bold tracking-[-0.01em] text-[var(--ink)]">
+        <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-4">
+          <span className="ds-ui text-[13px] font-bold tracking-[-0.01em] text-[var(--ink)]">
             Notes ({notes.length})
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close notes drawer"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
           >
             <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col items-center gap-5 overflow-y-auto py-2 pb-8">
+        <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto py-2 pb-8">
           {notes.length === 0 ? (
-            <p className="mt-8 text-center font-['Archivo'] text-[13px] font-medium text-[var(--ink-3)]">
+            <p className="mt-8 text-center ds-ui text-[13px] font-medium text-[var(--ink-3)]">
               Select text in the article to pin a note.
             </p>
           ) : (

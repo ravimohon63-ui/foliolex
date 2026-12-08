@@ -93,7 +93,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-black/45"
+        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
       />
 
       <section
@@ -101,7 +101,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
         aria-modal="true"
         aria-label="Folio command palette"
         data-testid="command-palette"
-        className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border-2 border-[var(--ink)] bg-[var(--cream)] text-[var(--ink)] shadow-[4px_4px_0_var(--orange)]"
+        className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-2)] text-[var(--ink)] shadow-[var(--surface-shadow-hover)]"
       >
         <form
           onSubmit={(e) => {
@@ -114,9 +114,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
               go(buildArticleHref(suggestions[0] || trimmed));
             }
           }}
-          className="flex items-center gap-3 border-b-2 border-[var(--ink)] bg-[var(--cream-3)] px-4 py-3.5"
+          className="flex items-center gap-4 border-b border-[var(--rule)] bg-[var(--cream-3)] px-4 py-4"
         >
-          <Search className="h-4.5 w-4.5 shrink-0 text-[var(--orange)]" aria-hidden="true" />
+          <Search className="h-4 w-4 shrink-0 text-[var(--orange-ink)]" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -124,7 +124,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to an article, ask a question, or run a command…"
             aria-label="Command palette search"
-            className="w-full bg-transparent font-['Archivo'] text-[14.5px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="w-full bg-transparent ds-ui text-[14.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
           <button
             type="button"
@@ -136,20 +136,20 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
           </button>
         </form>
 
-        <div className="max-h-[60vh] overflow-y-auto p-3 space-y-4">
+        <div className="max-h-[60vh] overflow-y-auto p-4 space-y-4">
           {suggestions.length > 0 && (
             <div>
-              <p className="ds-eyebrow px-2 mb-1.5">Open Article</p>
+              <p className="ds-eyebrow px-2 mb-2">Open Article</p>
               <ul className="space-y-1">
                 {suggestions.map((title) => (
                   <li key={title}>
                     <button
                       type="button"
                       onClick={() => go(buildArticleHref(title))}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13.5px] font-semibold hover:bg-[var(--tan)] cursor-pointer"
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ds-ui text-[13.5px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                     >
                       <span>{title}</span>
-                      <span className="ds-mono text-[10px] text-[var(--ink-3)]">/wiki/…</span>
+                      <span className="ds-mono text-[10.5px] text-[var(--ink-3)]">/wiki/…</span>
                     </button>
                   </li>
                 ))}
@@ -157,9 +157,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   <button
                     type="button"
                     onClick={() => go(buildSearchHref(query))}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
                   >
-                    <Search className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" />
+                    <Search className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
                     <span>Full-text search for &ldquo;{query.trim()}&rdquo;</span>
                   </button>
                 </li>
@@ -167,9 +167,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   <button
                     type="button"
                     onClick={() => go(buildAskHref(query))}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
                   >
-                    <MessageSquareText className="h-3.5 w-3.5 text-[var(--orange)]" aria-hidden="true" />
+                    <MessageSquareText className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
                     <span>Ask with receipts: &ldquo;{query.trim()}&rdquo;</span>
                   </button>
                 </li>
@@ -178,15 +178,15 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
           )}
 
           <div>
-            <p className="ds-eyebrow px-2 mb-1.5">Destinations &amp; Actions</p>
+            <p className="ds-eyebrow px-2 mb-2">Destinations &amp; Actions</p>
             <ul className="space-y-1">
               <li>
                 <button
                   type="button"
                   onClick={() => go('/')}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold hover:bg-[var(--tan)] cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <Compass className="h-4 w-4 text-[var(--orange)]" aria-hidden="true" />
+                  <Compass className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
                   <span>Home · Cover &amp; On This Day</span>
                 </button>
               </li>
@@ -194,9 +194,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                 <button
                   type="button"
                   onClick={() => go('/ask')}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold hover:bg-[var(--tan)] cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <Sparkles className="h-4 w-4 text-[var(--orange)]" aria-hidden="true" />
+                  <Sparkles className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
                   <span>Ask with Receipts (/ask)</span>
                 </button>
               </li>
@@ -204,9 +204,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                 <button
                   type="button"
                   onClick={() => go(buildCompareHref('Quantum computing', 'Artificial intelligence'))}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold hover:bg-[var(--tan)] cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <GitCompareArrows className="h-4 w-4 text-[var(--orange)]" aria-hidden="true" />
+                  <GitCompareArrows className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
                   <span>Compare Articles Side-by-Side</span>
                 </button>
               </li>
@@ -214,9 +214,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                 <button
                   type="button"
                   onClick={() => go('/notebook')}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold hover:bg-[var(--tan)] cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <BookMarked className="h-4 w-4 text-[var(--orange)]" aria-hidden="true" />
+                  <BookMarked className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
                   <span>Notebook · Pinned Notes &amp; Exports</span>
                 </button>
               </li>
@@ -224,9 +224,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                 <button
                   type="button"
                   onClick={() => go('/specimens')}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold hover:bg-[var(--tan)] cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <Palette className="h-4 w-4 text-[var(--orange)]" aria-hidden="true" />
+                  <Palette className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
                   <span>Design System Specimens (/specimens)</span>
                 </button>
               </li>
@@ -237,10 +237,10 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                     toggleTheme();
                     onClose();
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-['Archivo'] text-[13px] font-semibold hover:bg-[var(--tan)] cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <SunMoon className="h-4 w-4 text-[var(--orange)]" aria-hidden="true" />
-                  <span>Switch to {theme === 'light' ? 'Warm Ink (Dark)' : 'Warm Print (Light)'}</span>
+                  <SunMoon className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+                  <span>Switch to {theme === 'light' ? 'Nocturnal Study (Dark)' : 'Warm Vellum (Light)'}</span>
                 </button>
               </li>
             </ul>

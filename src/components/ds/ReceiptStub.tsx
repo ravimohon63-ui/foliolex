@@ -45,16 +45,16 @@ export function ReceiptStub({
       data-receipt-stub-key={receipt.key}
       tabIndex={0}
       aria-label={`Receipt ${labelsSummary} for sentence`}
-      className={`ds-receipt-stub rounded-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-        isFocused ? 'ring-2 ring-[var(--orange)] ring-offset-2 ring-offset-[var(--cream)]' : ''
+      className={`ds-receipt-stub rounded-2xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
+        isFocused ? 'ring-1 ring-[var(--orange)]' : ''
       }`}
     >
-      <div className="px-4 pt-3 pb-4">
-        <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-2">
+      <div className="p-4 sm:p-5">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-2.5">
           <button
             type="button"
             onClick={() => onFocusSentence?.(receipt.key)}
-            className="ds-mono text-left text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--orange)] hover:underline cursor-pointer"
+            className="ds-mono text-left text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--orange-ink)] hover:underline cursor-pointer"
           >
             Receipt {labelsSummary}
           </button>
@@ -62,13 +62,13 @@ export function ReceiptStub({
             type="button"
             onClick={() => onClose(receipt.key)}
             aria-label={`Close receipt ${labelsSummary}`}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={2.2} />
+            <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={2} />
           </button>
         </div>
 
-        <blockquote className="ds-receipt-prose mb-3 border-l-2 border-[var(--orange)] pl-3 text-[14.5px] text-[var(--ink)]">
+        <blockquote className="ds-receipt-prose mb-4 border-b border-[var(--rule-2)] pb-3 text-[15px] italic text-[var(--ink)]">
           &ldquo;{receipt.sentenceText}&rdquo;
         </blockquote>
 
@@ -91,10 +91,10 @@ export function ReceiptStub({
             return (
               <li
                 key={ref.id}
-                className="rounded-lg border border-[var(--rule)] bg-[var(--cream-2)] p-3"
+                className="rounded-xl border border-[var(--rule)] bg-[var(--cream-2)] p-4"
               >
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="ds-mono text-[10.5px] font-bold text-[var(--ink)]">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="ds-mono text-[10.5px] font-semibold text-[var(--ink)] break-words">
                     REF [{ref.label}]
                     {meta.domain ? ` · ${meta.domain}` : ''}
                     {meta.dateLabel ? ` · ${meta.dateLabel}` : ''}
@@ -109,13 +109,13 @@ export function ReceiptStub({
                   className="mb-2"
                 />
 
-                <p className="font-['Archivo'] text-[12px] leading-[1.5] text-[var(--ink-2)]">
+                <p className="ds-ui text-[12.5px] leading-[1.5] text-[var(--ink-2)] break-words">
                   {ref.text}
                 </p>
 
                 {verification && (
                   <div
-                    className={`mt-2.5 rounded-lg p-2.5 text-[12px] ${
+                    className={`mt-3 rounded-xl p-3.5 text-[12px] ${
                       verification.verdict === 'supports'
                         ? 'ds-badge-sage'
                         : verification.verdict === 'contradicts'
@@ -123,7 +123,7 @@ export function ReceiptStub({
                           : 'border border-[var(--rule)] bg-[var(--cream-3)] text-[var(--ink-2)]'
                     }`}
                   >
-                    <p className="ds-mono mb-1 text-[10px] font-bold uppercase tracking-[0.1em]">
+                    <p className="ds-mono mb-1 text-[10.5px] font-bold uppercase tracking-[0.1em]">
                       {verification.verdict === 'supports'
                         ? `Verified (${verification.matchScore}%): source states —`
                         : verification.verdict === 'contradicts'
@@ -133,23 +133,23 @@ export function ReceiptStub({
                             : 'Direct check inconclusive'}
                     </p>
                     {verification.quotedPassage && (
-                      <p className="font-['Newsreader'] text-[13px] italic leading-snug text-[var(--ink)] mb-1">
+                      <p className="ds-serif text-[13.5px] italic leading-snug text-[var(--ink)] mb-1">
                         &ldquo;{verification.quotedPassage}&rdquo;
                       </p>
                     )}
-                    <p className="font-['Archivo'] text-[11.5px] leading-snug">
+                    <p className="ds-ui text-[12px] leading-snug">
                       {verification.rationale}
                     </p>
                   </div>
                 )}
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                <div className="mt-3.5 flex flex-wrap items-center gap-4">
                   {ref.url && (
                     <a
                       href={ref.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-['Archivo'] text-[11.5px] font-bold text-[var(--ink)] underline decoration-[var(--orange)] decoration-2 underline-offset-4 hover:opacity-80"
+                      className="inline-flex items-center gap-1 ds-ui text-[12px] font-semibold text-[var(--ink)] underline decoration-[var(--orange)] decoration-1 underline-offset-4 hover:text-[var(--orange-ink)]"
                     >
                       <span>Open reference</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -161,9 +161,9 @@ export function ReceiptStub({
                       type="button"
                       onClick={() => onVerifyRef(receipt.sentenceText, ref)}
                       disabled={isVerifying}
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--cream-3)] px-2.5 py-0.5 font-['Archivo'] text-[11px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--tan)] disabled:opacity-60 cursor-pointer"
+                      className="ds-pill-sm disabled:opacity-60"
                     >
-                      <ShieldCheck className="h-3 w-3 text-[var(--sage)]" aria-hidden="true" />
+                      <ShieldCheck className="h-3.5 w-3.5 text-[var(--sage)]" aria-hidden="true" />
                       <span>{isVerifying ? 'Checking source…' : 'Verify claim'}</span>
                     </button>
                   )}
@@ -174,11 +174,11 @@ export function ReceiptStub({
         </ul>
 
         {disagreement && (
-          <div className="mt-3 rounded-lg ds-badge-clay p-3">
-            <p className="ds-mono mb-1 text-[10px] font-bold uppercase tracking-[0.1em]">
+          <div className="mt-4 rounded-xl ds-badge-clay p-4">
+            <p className="ds-mono mb-1 text-[10.5px] font-bold uppercase tracking-[0.1em]">
               Disagreement recorded
             </p>
-            <p className="font-['Newsreader'] text-[13.5px] leading-snug text-[var(--ink)]">
+            <p className="ds-serif text-[14px] leading-snug text-[var(--ink)]">
               {disagreement.note}
             </p>
             {disagreement.opposingSource && (
