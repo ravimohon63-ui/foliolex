@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GitBranch, Maximize2, MessageSquareText, Printer, Scale } from 'lucide-react';
+import { Compass, GitBranch, ImageDown, Maximize2, MessageSquareText, Printer, Scale } from 'lucide-react';
 import { m } from 'motion/react';
 import { MOTION_EASE_ARRAY, useMotionOk } from '../../motion';
 import type { ArticleSection } from '../../utils/articleSections';
@@ -28,6 +28,8 @@ interface ArticleSpineProps {
   onOpenScopedAsk: () => void;
   onToggleFocus: () => void;
   onPrint: () => void;
+  onOpenConstellation?: () => void;
+  onExportPoster?: () => void;
   readingMinutesLeft?: number;
 }
 
@@ -53,6 +55,8 @@ export function ArticleSpine({
   onOpenScopedAsk,
   onToggleFocus,
   onPrint,
+  onOpenConstellation,
+  onExportPoster,
   readingMinutesLeft,
 }: ArticleSpineProps) {
   const motionOk = useMotionOk();
@@ -218,10 +222,22 @@ export function ArticleSpine({
         {/* Thread Entities */}
         {linkedEntities.length > 0 && (
           <section className="border-b border-[var(--rule)] pb-5">
-            <p className="ds-eyebrow mb-2 flex items-center gap-1.5">
-              <GitBranch className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
-              <span>Thread Graph</span>
-            </p>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="ds-eyebrow flex items-center gap-1.5">
+                <GitBranch className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
+                <span>Thread Graph</span>
+              </p>
+              {onOpenConstellation && (
+                <button
+                  type="button"
+                  onClick={onOpenConstellation}
+                  className="inline-flex items-center gap-1 ds-mono text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--plate-ink)] underline decoration-[var(--plate)] underline-offset-2 cursor-pointer"
+                >
+                  <Compass className="h-3 w-3" aria-hidden="true" />
+                  <span>Map</span>
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {linkedEntities.slice(0, 7).map((entity) => (
                 <button
@@ -266,6 +282,17 @@ export function ArticleSpine({
               <span>Print</span>
             </button>
           </div>
+
+          {onExportPoster && (
+            <button
+              type="button"
+              onClick={onExportPoster}
+              className="ds-pill-sm w-full justify-start"
+            >
+              <ImageDown className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
+              <span>Print riso poster (.png)</span>
+            </button>
+          )}
         </div>
       </div>
     </aside>

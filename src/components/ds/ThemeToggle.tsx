@@ -13,7 +13,13 @@ export function ThemeToggle({ className = '', compact = false }: ThemeToggleProp
   return (
     <button
       type="button"
-      onClick={toggleTheme}
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        toggleTheme({
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+        });
+      }}
       aria-label={
         compact
           ? isDark

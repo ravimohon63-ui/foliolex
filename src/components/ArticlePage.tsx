@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -44,6 +46,7 @@ import {
 } from '../utils/depthRewrite';
 import { computeRewriteDiff } from '../utils/diffEngine';
 import { restoreLivingTab, setLivingTabPouring } from '../utils/livingTab';
+import { extractArticlePlaces } from '../utils/placesExtract';
 import { buildArticleHref } from '../utils/routing';
 import { extractSourceDisagreements } from '../utils/sourceDisagreements';
 import {
@@ -79,12 +82,18 @@ import { PressJamIllustration } from './ds/PressJamIllustration';
 import { PressRun } from './ds/PressRun';
 import {
   readReaderPreferences,
-  ShortcutsSheet,
   writeReaderPreferences,
   type ReaderPreferences,
 } from './ds/ReaderControls';
+import { ReadingProgressBar } from './ds/ReadingProgressBar';
 import { ReceiptRail, type RailTabMode } from './ds/ReceiptRail';
 import type { OpenReceiptItem } from './ds/ReceiptStub';
+
+const ConstellationGraph = lazy(() =>
+  import('./article/ConstellationGraph').then((m) => ({
+    default: m.ConstellationGraph,
+  })),
+);
 
 interface ArticlePageProps {
   searchTerm: string;
@@ -218,10 +227,11 @@ export function ArticlePage({
   const [verifyingRefIds, setVerifyingRefIds] = useState<Record<string, boolean>>({});
   const [hoveredCitation, setHoveredCitation] = useState<HoveredCitationPreview | null>(null);
 
-  // Thread / EntityPeek state
+  // Thread / EntityPeek & Constellation state
   const [entityStack, setEntityStack] = useState<string[]>([]);
   const [activeEntityDimSentenceKey, setActiveEntityDimSentenceKey] = useState<string | null>(null);
   const [lastHoveredEntity, setLastHoveredEntity] = useState<string | null>(null);
+  const [constellationOpen, setConstellationOpen] = useState(false);
 
   // Depth Jug state (full-article one-shot rewrite + ChangeLog diff)
   const [visualDepth, setVisualDepth] = useState<DepthLevel>('standard');
@@ -244,12 +254,11 @@ export function ArticlePage({
   const [scopedAskResult, setScopedAskResult] = useState<ScopedAskResult | null>(null);
   const [scopedAskError, setScopedAskError] = useState<string | null>(null);
 
-  // Reading craft: focus mode, preferences, shortcuts modal
+  // Reading craft: focus mode & preferences
   const [focusMode, setFocusMode] = useState(false);
   const [readerPrefs, setReaderPrefs] = useState<ReaderPreferences>(() =>
     readReaderPreferences(),
   );
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // Sticky Notes pinning & highlights
   const [pendingPin, setPendingPin] = useState<PendingPinSelection | null>(null);
@@ -323,6 +332,7 @@ export function ArticlePage({
     setIsMobileRailOpen(false);
     setAutoFocusNoteId(null);
     setEntityStack([]);
+    setConstellationOpen(false);
     setActiveEntityDimSentenceKey(null);
     setScopedAskOpen(false);
     setScopedAskResult(null);
@@ -766,7 +776,12 @@ export function ArticlePage({
     [effectiveDisplayedBlocks],
   );
 
-  const linkedEntities = useMemo(() => {
+  const articlePlaces = useMemo(
+    () => extractArticlePlaces(effectiveDisplayedBlocks, wikidataFacts),
+    [effectiveDisplayedBlocks, wikidataFacts],
+  );
+
+  const linkedEntityNodes = useMemo(() => {
     const counts = new Map<string, number>();
     for (const block of effectiveDisplayedBlocks) {
       if (block.type !== 'paragraph' || !block.sentences) continue;
@@ -778,8 +793,13 @@ export function ArticlePage({
     }
     return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([title]) => title);
+      .map(([title, weight]) => ({ title, weight }));
   }, [effectiveDisplayedBlocks]);
+
+  const linkedEntities = useMemo(
+    () => linkedEntityNodes.map((n) => n.title),
+    [linkedEntityNodes],
+  );
 
   const citationStats = useMemo(() => {
     let totalSentences = 0;
@@ -1284,9 +1304,6 @@ export function ArticlePage({
       } else if (event.key.toLowerCase() === 'f') {
         event.preventDefault();
         setFocusMode((v) => !v);
-      } else if (event.key === '?' || (event.shiftKey && (event.key === '/' || event.code === 'Slash'))) {
-        event.preventDefault();
-        setShortcutsOpen((v) => !v);
       } else if (event.key.toLowerCase() === 'd' && status === 'success' && !isRewritingRef.current) {
         event.preventDefault();
         const order: DepthLevel[] = ['simple', 'standard', 'expert'];
@@ -1306,7 +1323,8 @@ export function ArticlePage({
         handlePushEntity(lastHoveredEntity);
       } else if (event.key === 'Escape') {
         if (entityStack.length > 0) return; // handled by EntityPeekPanel
-        if (shortcutsOpen) return;
+        if (document.querySelector('[data-testid="constellation-dialog"]')) return;
+        if (document.querySelector('[aria-label="Keyboard shortcuts"]')) return;
         if (openReceipts.length > 0) {
           event.preventDefault();
           const top = openReceipts[0];
@@ -1344,7 +1362,6 @@ export function ArticlePage({
     onOpenCommandPalette,
     openReceipts,
     rewrittenBlocks,
-    shortcutsOpen,
     status,
   ]);
 
@@ -1482,6 +1499,9 @@ export function ArticlePage({
         {liveAnnouncement}
       </div>
 
+      {/* Inked Reading Progress Rule */}
+      {status === 'success' && article && <ReadingProgressBar contentKey={article.title} />}
+
       {/* Slim 44px Hide-on-Scroll Reader Header */}
       <ReaderChrome
         draftQuery={draftQuery}
@@ -1493,7 +1513,7 @@ export function ArticlePage({
         onChangePrefs={handleChangePrefs}
         focusMode={focusMode}
         onToggleFocus={() => setFocusMode((v) => !v)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenShortcuts={() => window.dispatchEvent(new CustomEvent('folio:open-shortcuts'))}
         onOpenCommandPalette={onOpenCommandPalette}
         onBack={onBack}
         onNavigate={onNavigate}
@@ -1714,6 +1734,23 @@ export function ArticlePage({
                 }}
                 onToggleFocus={() => setFocusMode((v) => !v)}
                 onPrint={() => window.print()}
+                onOpenConstellation={() => setConstellationOpen(true)}
+                onExportPoster={() => {
+                  if (!article) return;
+                  setLiveAnnouncement('Printing broadsheet poster PNG');
+                  void import('../utils/posterExport').then(({ exportArticlePosterPng }) =>
+                    exportArticlePosterPng({
+                      title: article.title,
+                      description: article.description,
+                      wikidataId: article.wikidataId,
+                      sourcedSentences: citationStats.sourcedSentences,
+                      totalSentences: citationStats.totalSentences,
+                      facts: wikidataFacts,
+                      leadImageSrc: article.leadImage?.src,
+                      darkTheme: document.documentElement.getAttribute('data-theme') === 'dark',
+                    }).then(() => setLiveAnnouncement('Broadsheet poster downloaded')),
+                  );
+                }}
                 readingMinutesLeft={readingMinutesLeft}
               />
             )}
@@ -1746,6 +1783,23 @@ export function ArticlePage({
                   }
                   onToggleFocus={() => setFocusMode((v) => !v)}
                   onNavigate={onNavigate}
+                  onOpenConstellation={() => setConstellationOpen(true)}
+                  onExportPoster={() => {
+                    if (!article) return;
+                    setLiveAnnouncement('Printing broadsheet poster PNG');
+                    void import('../utils/posterExport').then(({ exportArticlePosterPng }) =>
+                      exportArticlePosterPng({
+                        title: article.title,
+                        description: article.description,
+                        wikidataId: article.wikidataId,
+                        sourcedSentences: citationStats.sourcedSentences,
+                        totalSentences: citationStats.totalSentences,
+                        facts: wikidataFacts,
+                        leadImageSrc: article.leadImage?.src,
+                        darkTheme: document.documentElement.getAttribute('data-theme') === 'dark',
+                      }).then(() => setLiveAnnouncement('Broadsheet poster downloaded')),
+                    );
+                  }}
                 />
 
                 <ArticleKeyFactsBlock
@@ -1794,6 +1848,7 @@ export function ArticlePage({
                   showingSourceWording={showingSourceWording || isHoldSourcePeeking}
                   onToggleSourceWording={handleToggleSourceWording}
                   timelineEvents={timelineEvents}
+                  places={articlePlaces}
                   onJumpToParagraph={handleJumpToParagraph}
                   scopedAskInputRef={scopedAskInputRef}
                   scopedAskOpen={scopedAskOpen}
@@ -1816,6 +1871,7 @@ export function ArticlePage({
             {/* Column 3: Galley Receipt Rail (360px desktop + tablet drawer / phone bottom sheet) */}
             {!focusMode && (
               <ReceiptRail
+                articleTitle={article.title}
                 mode={railMode}
                 onModeChange={setRailMode}
                 openReceipts={openReceipts}
@@ -1913,8 +1969,24 @@ export function ArticlePage({
         }}
       />
 
-      {/* Keyboard Shortcuts Modal (?) */}
-      <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {status === 'success' && article && constellationOpen && (
+        <Suspense fallback={null}>
+          <ConstellationGraph
+            open={constellationOpen}
+            centerTitle={article.title}
+            entities={linkedEntityNodes}
+            onClose={() => setConstellationOpen(false)}
+            onPeekEntity={(title) => {
+              setConstellationOpen(false);
+              handlePushEntity(title);
+            }}
+            onOpenFullArticle={(title) => {
+              setConstellationOpen(false);
+              onSearch(title);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

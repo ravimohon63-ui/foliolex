@@ -48,7 +48,7 @@ export function ReadingProgressBar({ contentKey }: ReadingProgressBarProps) {
       aria-valuemax={100}
       aria-valuenow={ariaPercent}
       data-testid="reading-progress-bar"
-      className="no-print pointer-events-none fixed top-0 right-0 left-0 z-50 h-[3.5px] bg-transparent"
+      className="no-print pointer-events-none fixed top-0 right-0 left-0 z-50 h-[3px] bg-[var(--rule-2)]"
     >
       <m.div
         data-testid="reading-progress-fill"

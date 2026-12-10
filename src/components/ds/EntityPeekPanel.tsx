@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, ChevronRight, FileText, Layers, X } from 'lucide-react';
 import { m } from 'motion/react';
-import { MOTION_DURATIONS_S, MOTION_EASE_ARRAY, useMotionOk } from '../../motion';
+import { MOTION_SPRINGS, useMotionOk } from '../../motion';
 import { fetchEntityPeek, type EntityPeekData } from '../../services/wikipedia';
 import { DuotoneFigure } from './DuotoneFigure';
 import { PressRun } from './PressRun';
@@ -118,9 +118,10 @@ export function EntityPeekPanel({
         role="dialog"
         aria-label={`Entity preview: ${activeTitle}`}
         data-testid="entity-peek-panel"
-        initial={motionOk ? { x: 40, opacity: 0 } : false}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ duration: MOTION_DURATIONS_S.d200, ease: MOTION_EASE_ARRAY.out }}
+        initial={motionOk ? { x: 64, scaleX: 0.92, opacity: 0 } : false}
+        animate={{ x: 0, scaleX: 1, opacity: 1 }}
+        transition={motionOk ? MOTION_SPRINGS.press : { duration: 0 }}
+        style={{ transformOrigin: 'right center' }}
         className="relative z-10 flex h-full w-full sm:w-[min(92vw,440px)] flex-col border-l-2 border-[var(--ink)] bg-[var(--paper)] text-[var(--ink)] overflow-y-auto"
       >
         {/* Top bar & mono breadcrumb trail */}

@@ -17,7 +17,6 @@ import type {
 } from '../utils/wikipediaParser';
 import { Colophon } from './ds/Colophon';
 import { FolioLogoMark } from './ds/FolioLogoMark';
-import { Headline } from './ds/Headline';
 import { PressRun } from './ds/PressRun';
 import { ReceiptStub } from './ds/ReceiptStub';
 import { RevealSection } from './ds/RevealSection';
@@ -94,6 +93,8 @@ export function ComparePage({
   const [sideA, setSideA] = useState<SideBundle>(EMPTY_SIDE);
   const [sideB, setSideB] = useState<SideBundle>(EMPTY_SIDE);
   const [registerRatio, setRegisterRatio] = useState(0); // 0 = side by side, 100 = tight optical register overlap
+  const [plateMode, setPlateMode] = useState<'split' | 'wipe'>('split');
+  const [wipePercent, setWipePercent] = useState(50);
   const [mobileTab, setMobileTab] = useState<'a' | 'b' | 'shared'>('a');
   const [hoveredSharedId, setHoveredSharedId] = useState<string | null>(null);
   const [activeStub, setActiveStub] = useState<{
@@ -102,6 +103,7 @@ export function ComparePage({
   } | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const wipeStageRef = useRef<HTMLDivElement | null>(null);
   const rowRefsA = useRef<Record<string, HTMLElement | null>>({});
   const rowRefsB = useRef<Record<string, HTMLElement | null>>({});
   const [threadCoords, setThreadCoords] = useState<
@@ -192,7 +194,7 @@ export function ComparePage({
 
   // Measure real screen coordinates for SVG registration threads on lg+ desktop
   useEffect(() => {
-    if (sharedPairs.length === 0 || registerRatio > 20) {
+    if (sharedPairs.length === 0 || registerRatio > 20 || plateMode === 'wipe') {
       setThreadCoords([]);
       return;
     }
@@ -228,7 +230,7 @@ export function ComparePage({
       window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', measure);
     };
-  }, [sharedPairs, registerRatio]);
+  }, [sharedPairs, registerRatio, plateMode]);
 
   const sharedById = useMemo(() => {
     const map = new Map<string, SharedLinkPair>();
@@ -424,29 +426,85 @@ export function ComparePage({
               <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
               <span>Two-Plate Optical Registration</span>
             </span>
-            <Headline align="left" className="mt-2">
-              Compare
-            </Headline>
+            <div className="relative mt-2 select-none">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-0 ds-headline ds-overprint-plate text-[clamp(48px,9.5vw,124px)] leading-[0.86] tracking-[-0.03em]"
+                style={{ transform: 'translate3d(4px, 4px, 0)' }}
+              >
+                Compare
+              </span>
+              <h1 className="relative z-[1] ds-headline text-[clamp(48px,9.5vw,124px)] leading-[0.86] tracking-[-0.03em]">
+                Compare
+              </h1>
+            </div>
           </div>
 
-          {/* Desktop Register Slider */}
-          <label className="hidden lg:flex items-center gap-3 border-[1.5px] border-[var(--ink)] bg-[var(--paper-2)] px-4 py-2">
-            <span className="ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em]">
-              Register
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={registerRatio}
-              onChange={(e) => setRegisterRatio(Number(e.target.value))}
-              aria-label="Overlap Document B plate onto Document A"
-              className="w-32 accent-[var(--plate)] cursor-pointer"
-            />
-            <span className="ds-mono w-8 text-right text-[10.5px] tabular-nums text-[var(--plate-ink)]">
-              {registerRatio}%
-            </span>
-          </label>
+          {/* Desktop Plate Mode + Register Controls */}
+          <div className="hidden lg:flex flex-wrap items-center gap-3">
+            <div className="inline-flex border-[1.5px] border-[var(--ink)] bg-[var(--paper-2)] p-0.5">
+              <button
+                type="button"
+                onClick={() => setPlateMode('split')}
+                className={`px-3 py-1.5 ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em] cursor-pointer transition-colors ${
+                  plateMode === 'split'
+                    ? 'bg-[var(--ink)] text-[var(--paper)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Split Plates
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlateMode('wipe')}
+                className={`px-3 py-1.5 ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em] cursor-pointer transition-colors ${
+                  plateMode === 'wipe'
+                    ? 'bg-[var(--plate)] text-[var(--on-plate)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Overprint Loupe
+              </button>
+            </div>
+
+            {plateMode === 'split' ? (
+              <label className="flex items-center gap-3 border-[1.5px] border-[var(--ink)] bg-[var(--paper-2)] px-4 py-2">
+                <span className="ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em]">
+                  Register
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={registerRatio}
+                  onChange={(e) => setRegisterRatio(Number(e.target.value))}
+                  aria-label="Overlap Document B plate onto Document A"
+                  className="w-28 accent-[var(--plate)] cursor-pointer"
+                />
+                <span className="ds-mono w-8 text-right text-[10.5px] tabular-nums text-[var(--plate-ink)]">
+                  {registerRatio}%
+                </span>
+              </label>
+            ) : (
+              <label className="flex items-center gap-3 border-[1.5px] border-[var(--ink)] bg-[var(--paper-2)] px-4 py-2">
+                <span className="ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em]">
+                  Wipe Split
+                </span>
+                <input
+                  type="range"
+                  min={5}
+                  max={95}
+                  value={wipePercent}
+                  onChange={(e) => setWipePercent(Number(e.target.value))}
+                  aria-label="Drag overprint registration split"
+                  className="w-28 accent-[var(--plate)] cursor-pointer"
+                />
+                <span className="ds-mono w-8 text-right text-[10.5px] tabular-nums text-[var(--plate-ink)]">
+                  {wipePercent}%
+                </span>
+              </label>
+            )}
+          </div>
         </div>
 
         <form
@@ -551,8 +609,55 @@ export function ComparePage({
           </div>
         )}
 
-        <RevealSection className="relative" >
-          <div ref={stageRef} className="relative grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
+        <RevealSection className="relative">
+          {plateMode === 'wipe' && (
+            <div
+              ref={wipeStageRef}
+              data-cursor="drag"
+              onPointerMove={(e) => {
+                if ((e.buttons & 1) === 0 || !wipeStageRef.current) return;
+                const rect = wipeStageRef.current.getBoundingClientRect();
+                const pct = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100;
+                setWipePercent(Math.max(5, Math.min(95, Math.round(pct))));
+              }}
+              onPointerDown={(e) => {
+                if (!wipeStageRef.current) return;
+                const rect = wipeStageRef.current.getBoundingClientRect();
+                const pct = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100;
+                setWipePercent(Math.max(5, Math.min(95, Math.round(pct))));
+              }}
+              className="relative hidden lg:block select-none overflow-hidden border-2 border-[var(--ink)] bg-[var(--paper-2)]"
+            >
+              {/* Ink Plate A base */}
+              <div className="w-full">{renderSide(sideA, 'a', 'Document A · Ink Plate')}</div>
+
+              {/* Amber Plate B clipped by split hairline */}
+              <div
+                className="absolute inset-0 bg-[var(--paper)]"
+                style={{ clipPath: `inset(0 0 0 ${wipePercent}%)` }}
+              >
+                {renderSide(sideB, 'b', 'Document B · Orange Plate')}
+              </div>
+
+              {/* Draggable brass registration rule */}
+              <div
+                aria-hidden="true"
+                style={{ left: `${wipePercent}%` }}
+                className="pointer-events-none absolute top-0 bottom-0 z-20 w-[2px] -translate-x-1/2 bg-[var(--plate)]"
+              >
+                <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border-[1.5px] border-[var(--ink)] bg-[var(--plate)] px-2 py-1 ds-mono text-[9.5px] font-bold uppercase tracking-[0.1em] text-[var(--on-plate)] whitespace-nowrap">
+                  ⌖ {wipePercent}%
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div
+            ref={stageRef}
+            className={`relative grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12 ${
+              plateMode === 'wipe' ? 'lg:hidden' : ''
+            }`}
+          >
             {/* Curved Registration SVG Threads between genuine shared pairs on lg+ */}
             {threadCoords.length > 0 && (
               <svg

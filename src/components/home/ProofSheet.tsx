@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, RotateCcw } from 'lucide-react';
+import { ArrowUpRight, Dices, RotateCcw } from 'lucide-react';
 import { m } from 'motion/react';
 import {
   armSharedTransitionSource,
@@ -22,7 +22,9 @@ interface ProofSheetProps {
   proof: LiveProofData | null;
   loading: boolean;
   error: boolean;
+  rollingTitle?: string | null;
   onRetry: () => void;
+  onPullRandom?: () => void;
   onOpenArticle: (title: string) => void;
 }
 
@@ -30,7 +32,9 @@ export function ProofSheet({
   proof,
   loading,
   error,
+  rollingTitle,
   onRetry,
+  onPullRandom,
   onOpenArticle,
 }: ProofSheetProps) {
   const motionOk = useMotionOk();
@@ -49,7 +53,7 @@ export function ProofSheet({
     h: number;
   } | null>(null);
 
-  // Trigger the 1.6s proof pulse + tear-out slip once proof data arrives
+  // Trigger the 1.2s proof pulse + tear-out slip once proof data arrives
   useEffect(() => {
     if (!proof) {
       setSlipOpen(false);
@@ -66,7 +70,7 @@ export function ProofSheet({
     const timer = window.setTimeout(() => {
       setMarkPulsed(true);
       setSlipOpen(true);
-    }, 1600);
+    }, 1100);
 
     return () => window.clearTimeout(timer);
   }, [proof, motionOk]);
@@ -105,39 +109,76 @@ export function ProofSheet({
   }, [slipOpen, proof]);
 
   return (
-    <div
+    <m.div
       ref={sheetRef}
-      className="relative"
-      style={{
-        transform: 'rotate(-1.6deg)',
-      }}
+      animate={
+        motionOk
+          ? { rotate: [-1.8, -1.2, -1.8], y: [0, -3, 0] }
+          : { rotate: -1.6 }
+      }
+      transition={
+        motionOk
+          ? { duration: 7, repeat: Infinity, ease: 'easeInOut' }
+          : undefined
+      }
+      className="relative will-change-transform"
     >
-      <div className="ds-card-riso p-5 sm:p-6">
+      {/* Registration crop tick marks around floating slip */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-2 -left-2 h-3 w-3 border-t-2 border-l-2 border-[var(--plate)]"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-2 -right-2 h-3 w-3 border-b-2 border-r-2 border-[var(--ink)]"
+      />
+
+      <div className="ds-card-riso ds-torn-paper p-5 sm:p-6 pb-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-2.5">
-          <span className="ds-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-3)]">
-            {proof ? `Proof Sheet · ${proof.articleTitle}` : 'Proof Sheet · Live Excerpt'}
+          <span className="ds-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-3)] truncate max-w-[230px]">
+            {rollingTitle
+              ? `TYPESETTING · ${rollingTitle}`
+              : proof
+                ? `PROOF · ${proof.articleTitle}`
+                : 'PROOF SHEET · LIVE EXCERPT'}
           </span>
 
-          {proof && (
-            <button
-              ref={titleRef}
-              type="button"
-              onClick={() => {
-                armSharedTransitionSource(titleRef.current, 'title');
-                onOpenArticle(proof.articleTitle);
-              }}
-              {...bindArticlePrefetch(proof.articleTitle)}
-              className="inline-flex items-center gap-1 ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--plate-ink)] hover:underline cursor-pointer"
-            >
-              <span>Open edition</span>
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {onPullRandom && (
+              <button
+                type="button"
+                onClick={onPullRandom}
+                disabled={loading || Boolean(rollingTitle)}
+                aria-label="Pull proof — load another live Wikipedia excerpt"
+                title="Pull a random proof from Wikipedia"
+                className="inline-flex items-center gap-1 ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--ink-2)] hover:text-[var(--ink)] disabled:opacity-50 cursor-pointer"
+              >
+                <Dices className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
+                <span>Pull proof</span>
+              </button>
+            )}
+
+            {proof && !rollingTitle && (
+              <button
+                ref={titleRef}
+                type="button"
+                onClick={() => {
+                  armSharedTransitionSource(titleRef.current, 'title');
+                  onOpenArticle(proof.articleTitle);
+                }}
+                {...bindArticlePrefetch(proof.articleTitle)}
+                className="inline-flex items-center gap-1 ds-mono text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--plate-ink)] hover:underline cursor-pointer"
+              >
+                <span>Open</span>
+                <ArrowUpRight className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
         </div>
 
-        {loading ? (
+        {loading || rollingTitle ? (
           <div className="space-y-4 py-4">
-            <PressRun caption="Pulling a proof…" />
+            <PressRun caption={rollingTitle ? `Locking ${rollingTitle}…` : 'Pulling a proof…'} />
             <div className="space-y-2.5">
               <div className="h-4 w-full bg-[var(--tan)]" />
               <div className="h-4 w-11/12 bg-[var(--tan)]" />
@@ -168,12 +209,13 @@ export function ProofSheet({
               <m.button
                 ref={markRef}
                 type="button"
+                data-cursor="loupe"
                 onClick={() => setSlipOpen((v) => !v)}
                 aria-expanded={slipOpen}
                 aria-label={`Toggle source [${proof.ref.label}] receipt`}
                 animate={
                   markPulsed && motionOk
-                    ? { scale: [1, 1.24, 1] }
+                    ? { scale: [1, 1.26, 1] }
                     : undefined
                 }
                 transition={{ duration: 0.36, ease: MOTION_EASE_ARRAY.press }}
@@ -202,7 +244,7 @@ export function ProofSheet({
                   strokeWidth="1.5"
                   strokeDasharray="3 2"
                   initial={motionOk ? { pathLength: 0, opacity: 0.9 } : false}
-                  animate={{ pathLength: 1, opacity: 0.6 }}
+                  animate={{ pathLength: 1, opacity: 0.68 }}
                   transition={{ duration: 0.24, ease: MOTION_EASE_ARRAY.out }}
                 />
               </svg>
@@ -211,10 +253,10 @@ export function ProofSheet({
             <div ref={slipAnchorRef}>
               {slipOpen ? (
                 <m.div
-                  initial={motionOk ? { opacity: 0, y: -6, scale: 0.98 } : false}
+                  initial={motionOk ? { opacity: 0, y: -8, scale: 0.97 } : false}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ duration: MOTION_DURATIONS_S.d200, ease: MOTION_EASE_ARRAY.out }}
-                  className="max-h-[290px] overflow-y-auto pr-1 pb-1"
+                  className="max-h-[280px] overflow-y-auto pr-1 pb-1"
                 >
                   <ReceiptStub
                     receipt={{
@@ -246,6 +288,6 @@ export function ProofSheet({
           </div>
         )}
       </div>
-    </div>
+    </m.div>
   );
 }

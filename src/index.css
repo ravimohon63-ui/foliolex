@@ -9,6 +9,7 @@
   --ink: #15120E;
   --ink-2: rgba(21, 18, 14, 0.78);
   --ink-3: rgba(21, 18, 14, 0.64);
+  --manifesto-dim: #9C9182;
   --plate: #F08A2C;
   --plate-ink: #9A4204;
   --on-plate: #15120E;
@@ -63,9 +64,15 @@
   --font-ui: 'Bricolage Grotesque Variable', 'Bricolage Fallback', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* Paper grain */
+  /* Paper grain, light source & dynamic misregistration */
   --grain-blend: multiply;
-  --grain-opacity: 0.05;
+  --grain-opacity: 0.055;
+  --overprint-blend: multiply;
+  --light-x: 50%;
+  --light-y: 32%;
+  --plate-shift-x: 0px;
+  --plate-shift-y: 0px;
+  --scroll-misreg-y: 0px;
 
   color-scheme: light;
 }
@@ -77,6 +84,7 @@
   --ink: #F2E8D5;
   --ink-2: rgba(242, 232, 213, 0.80);
   --ink-3: rgba(242, 232, 213, 0.66);
+  --manifesto-dim: #645C4F;
   --plate: #F2A04E;
   --plate-ink: #F0BE86;
   --on-plate: #15120E;
@@ -90,7 +98,8 @@
   --sage-soft: rgba(147, 201, 135, 0.14);
 
   --grain-blend: screen;
-  --grain-opacity: 0.035;
+  --grain-opacity: 0.04;
+  --overprint-blend: screen;
 
   color-scheme: dark;
 }
@@ -100,6 +109,7 @@
     font-family: var(--font-ui);
     background-color: var(--paper);
     color: var(--ink);
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
@@ -110,6 +120,7 @@
     min-height: 100svh;
     background-color: var(--paper);
     color: var(--ink);
+    overflow-x: clip;
     overscroll-behavior-y: none;
     transition: background-color var(--d-200) var(--ease-out), color var(--d-200) var(--ease-out);
   }
@@ -200,7 +211,8 @@
   .ds-plate-host {
     position: relative;
     --plate-offset: 3px;
-    box-shadow: var(--plate-offset) var(--plate-offset) 0 0 var(--plate);
+    box-shadow: calc(var(--plate-offset) + var(--plate-shift-x, 0px))
+      calc(var(--plate-offset) + var(--plate-shift-y, 0px) + var(--scroll-misreg-y, 0px)) 0 0 var(--plate);
     transition: transform var(--d-120) var(--ease-press),
       border-color var(--d-120) var(--ease-press),
       background-color var(--d-120) var(--ease-press),
@@ -281,7 +293,8 @@
     white-space: nowrap;
     cursor: pointer;
     --plate-offset: 3px;
-    box-shadow: var(--plate-offset) var(--plate-offset) 0 0 var(--plate);
+    box-shadow: calc(var(--plate-offset) + var(--plate-shift-x, 0px))
+      calc(var(--plate-offset) + var(--plate-shift-y, 0px)) 0 0 var(--plate);
     transition: transform var(--d-120) var(--ease-press),
       background-color var(--d-120) var(--ease-press),
       color var(--d-120) var(--ease-press);
@@ -388,8 +401,9 @@
     border: 2px solid var(--ink);
     background-color: var(--paper-3);
     color: var(--ink);
-    --stick-offset: 4px;
-    box-shadow: var(--stick-offset) var(--stick-offset) 0 0 var(--plate);
+    --stick-offset: 5px;
+    box-shadow: calc(var(--stick-offset) + var(--plate-shift-x, 0px))
+      calc(var(--stick-offset) + var(--plate-shift-y, 0px) + var(--scroll-misreg-y, 0px)) 0 0 var(--plate);
     transition: border-color var(--d-120) var(--ease-press);
   }
 
@@ -416,7 +430,8 @@
     border: 1.5px solid var(--ink);
     background-color: var(--paper-2);
     color: var(--ink);
-    box-shadow: 3px 3px 0 0 var(--plate);
+    box-shadow: calc(4px + var(--plate-shift-x, 0px))
+      calc(4px + var(--plate-shift-y, 0px) + var(--scroll-misreg-y, 0px)) 0 0 var(--plate);
   }
 
   .ds-card-riso-interactive {
@@ -458,8 +473,52 @@
   border-radius: var(--r-1);
   background-color: var(--paper-3);
   color: var(--ink);
-  box-shadow: 3px 3px 0 0 var(--plate);
+  box-shadow: calc(4px + var(--plate-shift-x, 0px))
+    calc(4px + var(--plate-shift-y, 0px)) 0 0 var(--plate);
   transform-origin: top left;
+}
+
+.ds-overprint {
+  mix-blend-mode: var(--overprint-blend, multiply);
+}
+
+.ds-overprint-plate {
+  color: var(--plate);
+  mix-blend-mode: var(--overprint-blend, multiply);
+}
+
+.ds-torn-paper {
+  clip-path: polygon(
+    0% 0%,
+    100% 0%,
+    100% calc(100% - 6px),
+    97% 100%,
+    94% calc(100% - 5px),
+    90% 100%,
+    87% calc(100% - 6px),
+    83% 100%,
+    79% calc(100% - 5px),
+    75% 100%,
+    71% calc(100% - 6px),
+    67% 100%,
+    63% calc(100% - 5px),
+    59% 100%,
+    55% calc(100% - 6px),
+    51% 100%,
+    47% calc(100% - 5px),
+    43% 100%,
+    39% calc(100% - 6px),
+    35% 100%,
+    31% calc(100% - 5px),
+    27% 100%,
+    23% calc(100% - 6px),
+    19% 100%,
+    15% calc(100% - 5px),
+    11% 100%,
+    7% calc(100% - 6px),
+    3% 100%,
+    0% calc(100% - 5px)
+  );
 }
 
 .ds-receipt-stub::before {
@@ -621,6 +680,28 @@
   animation: marker-swipe-in 220ms var(--ease-out) both;
 }
 
+@keyframes word-amber-flash {
+  0% {
+    background-color: var(--plate);
+    color: var(--on-plate);
+  }
+  32% {
+    background-color: var(--plate-soft);
+    color: var(--ink);
+  }
+  100% {
+    background-color: transparent;
+    color: inherit;
+  }
+}
+
+.ds-word-flash {
+  border-radius: 2px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  animation: word-amber-flash 1200ms var(--ease-out) both;
+}
+
 /* Duotone treatment with crisp offset plate */
 .ds-duotone-frame {
   position: relative;
@@ -733,6 +814,25 @@
   to { opacity: 1; }
 }
 
+@keyframes theme-ink-flood {
+  from {
+    clip-path: circle(0px at var(--vt-x, 92vw) var(--vt-y, 28px));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 92vw) var(--vt-y, 28px));
+  }
+}
+
+html[data-vt-theme="true"]::view-transition-old(root) {
+  animation: none;
+  z-index: 1;
+}
+
+html[data-vt-theme="true"]::view-transition-new(root) {
+  animation: theme-ink-flood 520ms var(--ease-out) both;
+  z-index: 2;
+}
+
 /* High contrast & forced colors */
 @media (prefers-contrast: more) {
   .ds-paper-grain {
@@ -770,7 +870,8 @@
   .ds-jug-wave,
   .ds-jug-wave-active,
   .ds-jug-bubble,
-  .ds-marker-swipe {
+  .ds-marker-swipe,
+  .ds-word-flash {
     animation: none !important;
   }
 

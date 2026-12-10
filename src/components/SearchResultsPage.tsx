@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, MessageSquareText } from 'lucide-react';
-import { armSharedTransitionSource, bindArticlePrefetch } from '../motion';
+import { m } from 'motion/react';
+import { armSharedTransitionSource, bindArticlePrefetch, MOTION_EASE_ARRAY, useMotionOk } from '../motion';
 import {
   fetchWikipediaSearchHits,
   fetchWikipediaSummary,
@@ -8,7 +9,6 @@ import {
 import { buildAskHref } from '../utils/routing';
 import { Colophon } from './ds/Colophon';
 import { FolioLogoMark } from './ds/FolioLogoMark';
-import { Headline } from './ds/Headline';
 import { PressJamIllustration } from './ds/PressJamIllustration';
 import { PressRun } from './ds/PressRun';
 import { SearchBar } from './ds/SearchBar';
@@ -32,6 +32,7 @@ export function SearchResultsPage({
   onSearchArticle,
   onNavigate,
 }: SearchResultsPageProps) {
+  const motionOk = useMotionOk();
   const [query, setQuery] = useState(initialQuery);
   const [hits, setHits] = useState<Array<{ title: string; snippet: string }>>([]);
   const [previews, setPreviews] = useState<Record<string, HitPreview>>({});
@@ -133,9 +134,18 @@ export function SearchResultsPage({
       <main className="mx-auto w-full max-w-[1024px] flex-1 px-4 pt-8 pb-16 sm:px-8 sm:pt-10 sm:pb-20">
         <div className="mb-8 border-b-2 border-[var(--ink)] pb-6">
           <span className="ds-eyebrow">Full-Text Search Index · Keyboard: j / k / Enter</span>
-          <Headline align="left" className="mt-2">
-            Search
-          </Headline>
+          <div className="relative mt-2 select-none">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 ds-headline ds-overprint-plate text-[clamp(48px,9vw,116px)] leading-[0.88] tracking-[-0.03em]"
+              style={{ transform: 'translate3d(4px, 4px, 0)' }}
+            >
+              Search
+            </span>
+            <h1 className="relative z-[1] ds-headline text-[clamp(48px,9vw,116px)] leading-[0.88] tracking-[-0.03em]">
+              Search
+            </h1>
+          </div>
         </div>
 
         <SearchBar
@@ -180,7 +190,20 @@ export function SearchResultsPage({
               const preview = previews[hit.title];
               const isActive = activeIdx === idx;
               return (
-                <li key={hit.title}>
+                <m.li
+                  key={hit.title}
+                  initial={motionOk ? { opacity: 0, y: 14 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={
+                    motionOk
+                      ? {
+                          duration: 0.32,
+                          delay: Math.min(idx * 0.045, 0.36),
+                          ease: MOTION_EASE_ARRAY.out,
+                        }
+                      : { duration: 0 }
+                  }
+                >
                   <button
                     type="button"
                     {...bindArticlePrefetch(hit.title)}
@@ -221,7 +244,7 @@ export function SearchResultsPage({
                       </p>
                     </div>
                   </button>
-                </li>
+                </m.li>
               );
             })}
           </ul>

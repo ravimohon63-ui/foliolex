@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { GripVertical, X } from 'lucide-react';
 import { m } from 'motion/react';
-import { MOTION_EASE_ARRAY, useMotionOk } from '../../motion';
+import { MOTION_EASE_ARRAY, MOTION_SPRINGS, useMotionOk } from '../../motion';
 import {
   STICKY_NOTE_TYPES,
   type StickyNote,
@@ -63,12 +63,17 @@ export function StickyNoteCard({
     <m.article
       data-sticky-note-id={note.id}
       aria-label={`Margin note on ${quotePreview}`}
+      drag={motionOk}
+      dragConstraints={{ top: -18, bottom: 18, left: -14, right: 14 }}
+      dragElastic={0.22}
+      dragSnapToOrigin
+      whileDrag={motionOk ? { scale: 1.03, rotate: 0 } : undefined}
       initial={motionOk ? { scaleY: 0.94, opacity: 0.85 } : false}
       animate={{ scaleY: 1, opacity: 1, rotate: isHighlighted ? 0 : note.tiltDeg }}
       transition={
         motionOk
-          ? { duration: 0.16, ease: MOTION_EASE_ARRAY.press }
-          : { duration: 0 }
+          ? MOTION_SPRINGS.snap
+          : { duration: 0, ease: MOTION_EASE_ARRAY.press }
       }
       onClick={(event) => {
         const target = event.target as HTMLElement;
@@ -77,8 +82,8 @@ export function StickyNoteCard({
       }}
       style={{ transformOrigin: 'top center' }}
       className={`ds-card-riso pointer-events-auto relative mt-3 w-full max-w-[260px] bg-[var(--paper-3)] p-4 ds-ui text-[13.5px] ${
-        isHighlighted ? 'ring-2 ring-[var(--ink)]' : ''
-      } ${className}`.trim()}
+        motionOk ? 'cursor-grab active:cursor-grabbing' : ''
+      } ${isHighlighted ? 'ring-2 ring-[var(--ink)]' : ''} ${className}`.trim()}
     >
       {/* Translucent SVG press tape centered on top edge */}
       <svg
@@ -106,7 +111,12 @@ export function StickyNoteCard({
               strokeWidth={1.75}
             />
           )}
-          <div role="group" aria-label="Note type" className="flex items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="Note type"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="flex items-center gap-1.5"
+          >
             {STICKY_NOTE_TYPES.map((spec) => {
               const isSelected = note.type === spec.id;
               return (
@@ -133,6 +143,7 @@ export function StickyNoteCard({
 
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onDelete(note.id)}
           aria-label="Delete note"
           title="Delete note"
@@ -144,6 +155,7 @@ export function StickyNoteCard({
 
       <button
         type="button"
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={() => onScrollToAnchor?.(note.id)}
         title="Jump to highlighted text"
         className="mb-2 block w-full border-b border-[var(--rule)] pb-2 text-left ds-serif text-[13.5px] italic leading-[1.4] text-[var(--ink-2)] transition-colors hover:text-[var(--ink)] cursor-pointer"
@@ -154,6 +166,7 @@ export function StickyNoteCard({
       <textarea
         ref={textareaRef}
         value={note.body}
+        onPointerDown={(e) => e.stopPropagation()}
         onChange={(event) => onUpdateBody(note.id, event.target.value)}
         placeholder="Write a margin note…"
         aria-label="Note text"

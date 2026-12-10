@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, FileText, Layers, Scale } from 'lucide-react';
-import { computeEditionMetadata } from './ds/Colophon';
+import { Colophon, computeEditionMetadata } from './ds/Colophon';
 import { FolioLogoMark } from './ds/FolioLogoMark';
 import { PlateMark } from './ds/PlateMark';
 import { Stamp } from './ds/Stamp';
@@ -60,9 +60,18 @@ export function ColophonPage({ onBack, onNavigate }: ColophonPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-[var(--ink)] pb-6">
           <div>
             <span className="ds-eyebrow">Colophon · The Proof Sheet</span>
-            <h1 className="ds-headline mt-2 text-[clamp(44px,8vw,84px)] leading-[0.9]">
-              How Folio prints a proof.
-            </h1>
+            <div className="relative mt-2">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute top-0 left-0 ds-headline ds-overprint-plate text-[clamp(44px,8vw,96px)] leading-[0.88]"
+                style={{ transform: 'translate3d(4px, 4px, 0)' }}
+              >
+                How Folio prints a proof.
+              </span>
+              <h1 className="relative z-[1] ds-headline text-[clamp(44px,8vw,96px)] leading-[0.88]">
+                How Folio prints a proof.
+              </h1>
+            </div>
           </div>
           <PlateMark cropMarks />
         </div>
@@ -249,6 +258,7 @@ export function ColophonPage({ onBack, onNavigate }: ColophonPageProps) {
           </section>
         </div>
       </main>
+      <Colophon onNavigate={onNavigate} />
     </div>
   );
 }

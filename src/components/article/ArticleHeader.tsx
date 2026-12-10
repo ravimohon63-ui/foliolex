@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ExternalLink, GitCompareArrows, Maximize2 } from 'lucide-react';
+import { Compass, ExternalLink, GitCompareArrows, ImageDown, Maximize2 } from 'lucide-react';
 import { m, useScroll, useTransform } from 'motion/react';
 import { useMotionOk, viewTransitionNameFor } from '../../motion';
 import type { ArticleSection } from '../../utils/articleSections';
@@ -31,6 +31,37 @@ interface ArticleHeaderProps {
   onSelectSentenceKey: (sentenceKey: string) => void;
   onToggleFocus: () => void;
   onNavigate: (href: string) => void;
+  onOpenConstellation?: () => void;
+  onExportPoster?: () => void;
+}
+
+function LeadFigureParallax({
+  figure,
+  motionOk,
+}: {
+  figure: NonNullable<WikipediaArticle['leadImage']>;
+  motionOk: boolean;
+}) {
+  const leadFigRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: leadFigRef,
+    offset: ['start end', 'end start'],
+  });
+  const parallaxY = useTransform(scrollYProgress, [0, 1], [-12, 12]);
+
+  return (
+    <div ref={leadFigRef} className="mt-6 overflow-hidden">
+      <m.div style={{ y: motionOk ? parallaxY : 0 }}>
+        <DuotoneFigure
+          figure={figure}
+          float="none"
+          priority
+          requireRealCaption
+          viewTransitionName={viewTransitionNameFor('hero')}
+        />
+      </m.div>
+    </div>
+  );
 }
 
 export function ArticleHeader({
@@ -48,16 +79,11 @@ export function ArticleHeader({
   onSelectSentenceKey,
   onToggleFocus,
   onNavigate,
+  onOpenConstellation,
+  onExportPoster,
 }: ArticleHeaderProps) {
   const motionOk = useMotionOk();
-  const leadFigRef = useRef<HTMLDivElement | null>(null);
   const numberedCount = sections.filter((s) => Boolean(s.numberLabel && s.title)).length;
-
-  const { scrollYProgress } = useScroll({
-    target: leadFigRef,
-    offset: ['start end', 'end start'],
-  });
-  const parallaxY = useTransform(scrollYProgress, [0, 1], [-12, 12]);
 
   const showLeadFigure = Boolean(
     article.leadImage && isValidFigurePlate(article.leadImage, true),
@@ -140,6 +166,28 @@ export function ArticleHeader({
             <GitCompareArrows className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
             <span>Compare</span>
           </button>
+
+          {onOpenConstellation && (
+            <button
+              type="button"
+              onClick={onOpenConstellation}
+              className="ds-pill-sm ds-mono text-[10.5px] uppercase tracking-[0.06em]"
+            >
+              <Compass className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
+              <span>Constellation</span>
+            </button>
+          )}
+
+          {onExportPoster && (
+            <button
+              type="button"
+              onClick={onExportPoster}
+              className="ds-pill-sm ds-mono text-[10.5px] uppercase tracking-[0.06em]"
+            >
+              <ImageDown className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
+              <span>Poster .png</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -181,17 +229,7 @@ export function ArticleHeader({
 
       {/* Lead Duotone Image with subtle 24px parallax max (only parallax in article) */}
       {showLeadFigure && article.leadImage && (
-        <div ref={leadFigRef} className="mt-6 overflow-hidden">
-          <m.div style={{ y: motionOk ? parallaxY : 0 }}>
-            <DuotoneFigure
-              figure={article.leadImage}
-              float="none"
-              priority
-              requireRealCaption
-              viewTransitionName={viewTransitionNameFor('hero')}
-            />
-          </m.div>
-        </div>
+        <LeadFigureParallax figure={article.leadImage} motionOk={motionOk} />
       )}
 
       {/* Mobile section navigation + focus pill */}

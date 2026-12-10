@@ -14,6 +14,8 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { m } from 'motion/react';
+import { MOTION_SPRINGS, useMotionOk } from '../motion';
 import {
   formatNotesAsJson,
   filterAndGroupNotes,
@@ -25,7 +27,6 @@ import {
 import { buildArticleHref } from '../utils/routing';
 import { Colophon } from './ds/Colophon';
 import { FolioLogoMark } from './ds/FolioLogoMark';
-import { Headline } from './ds/Headline';
 import { PillButton } from './ds/PillButton';
 import { PressJamIllustration } from './ds/PressJamIllustration';
 import { RevealSection } from './ds/RevealSection';
@@ -126,6 +127,7 @@ export function NotebookPage({
   onUpdateNoteMeta,
   onNavigate,
 }: NotebookPageProps) {
+  const motionOk = useMotionOk();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeType, setActiveType] = useState<StickyNoteType | 'all'>('all');
   const [activeCollection, setActiveCollection] = useState<string>('all');
@@ -292,9 +294,18 @@ export function NotebookPage({
       <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 pt-8 pb-16 sm:px-8 sm:pt-10 sm:pb-20">
         <div className="mb-8 border-b-2 border-[var(--ink)] pb-6">
           <span className="ds-eyebrow">Proofreader’s Desk · Collections &amp; Exports</span>
-          <Headline align="left" className="mt-2">
-            Notebook
-          </Headline>
+          <div className="relative mt-2 select-none">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 ds-headline ds-overprint-plate text-[clamp(48px,9vw,118px)] leading-[0.88] tracking-[-0.03em]"
+              style={{ transform: 'translate3d(4px, 4px, 0)' }}
+            >
+              Notebook
+            </span>
+            <h1 className="relative z-[1] ds-headline text-[clamp(48px,9vw,118px)] leading-[0.88] tracking-[-0.03em]">
+              Notebook
+            </h1>
+          </div>
         </div>
 
         {notes.length > 0 && (
@@ -459,8 +470,9 @@ export function NotebookPage({
                       noteId: note.id,
                     });
 
+                    const tilt = motionOk ? (nIdx % 2 === 0 ? -0.55 : 0.55) : 0;
                     return (
-                      <li
+                      <m.li
                         key={note.id}
                         draggable
                         onDragStart={() => setDraggedId(note.id)}
@@ -470,7 +482,10 @@ export function NotebookPage({
                           setDraggedId(null);
                         }}
                         onDragEnd={() => setDraggedId(null)}
-                        className={`ds-card-riso p-5 sm:p-6 transition-transform ${
+                        animate={{ rotate: draggedId === note.id ? 0 : tilt }}
+                        whileHover={motionOk ? { rotate: 0, y: -3 } : undefined}
+                        transition={motionOk ? MOTION_SPRINGS.snap : { duration: 0 }}
+                        className={`ds-card-riso p-5 sm:p-6 transition-opacity ${
                           draggedId === note.id ? 'opacity-60' : ''
                         }`}
                       >
@@ -564,7 +579,7 @@ export function NotebookPage({
                           <span>Go to spot</span>
                           <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </a>
-                      </li>
+                      </m.li>
                     );
                   })}
                 </ul>

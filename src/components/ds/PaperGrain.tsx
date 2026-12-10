@@ -16,7 +16,7 @@ function generatePaperNoiseTile(): string | null {
 
     const img = ctx.createImageData(size, size);
     const data = img.data;
-    // Deterministic seeded PRNG so tile pattern stays crisp and repeatable
+    // Deterministic PRNG for organic cotton-rag speckle
     let seed = 1337;
     const nextRand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -24,14 +24,30 @@ function generatePaperNoiseTile(): string | null {
     };
 
     for (let i = 0; i < data.length; i += 4) {
-      const n = Math.floor(nextRand() * 255);
-      data[i] = n;
-      data[i + 1] = n;
-      data[i + 2] = n;
+      const r = nextRand();
+      const val = r > 0.985 ? 255 : r < 0.018 ? 40 : Math.floor(185 + r * 65);
+      data[i] = val;
+      data[i + 1] = val;
+      data[i + 2] = val;
       data[i + 3] = 255;
     }
 
     ctx.putImageData(img, 0, 0);
+
+    // Add tiny micro paper fibres on top of grain
+    ctx.strokeStyle = 'rgba(21, 18, 14, 0.22)';
+    ctx.lineWidth = 0.65;
+    for (let f = 0; f < 34; f += 1) {
+      const x = nextRand() * size;
+      const y = nextRand() * size;
+      const len = 3 + nextRand() * 7;
+      const ang = nextRand() * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+
     cachedTileUrl = canvas.toDataURL('image/png');
     return cachedTileUrl;
   } catch {
@@ -48,20 +64,56 @@ export function PaperGrain() {
     if (url) setTileUrl(url);
   }, [tileUrl]);
 
-  if (!tileUrl) return null;
-
   return (
-    <div
-      aria-hidden="true"
-      className="ds-paper-grain pointer-events-none fixed inset-0 select-none"
-      style={{
-        zIndex: 'var(--z-grain, 60)' as never,
-        backgroundImage: `url(${tileUrl})`,
-        backgroundRepeat: 'repeat',
-        backgroundSize: '256px 256px',
-        opacity: 'var(--grain-opacity, 0.05)',
-        mixBlendMode: 'var(--grain-blend, multiply)' as never,
-      }}
-    />
+    <>
+      {/* SVG Turbulence filter layer */}
+      <svg
+        aria-hidden="true"
+        className="ds-paper-grain pointer-events-none fixed inset-0 h-full w-full select-none opacity-[0.035]"
+        style={{
+          zIndex: 'var(--z-grain, 60)' as never,
+          mixBlendMode: 'var(--grain-blend, multiply)' as never,
+        }}
+      >
+        <filter id="folio-paper-fibre">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.78"
+            numOctaves="3"
+            seed="7"
+            stitchTiles="stitch"
+          />
+          <feColorMatrix type="saturate" values="0" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#folio-paper-fibre)" />
+      </svg>
+
+      {/* Crisp cotton-rag fibre tile */}
+      {tileUrl && (
+        <div
+          aria-hidden="true"
+          className="ds-paper-grain pointer-events-none fixed inset-0 select-none"
+          style={{
+            zIndex: 'var(--z-grain, 60)' as never,
+            backgroundImage: `url(${tileUrl})`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: '256px 256px',
+            opacity: 'var(--grain-opacity, 0.05)',
+            mixBlendMode: 'var(--grain-blend, multiply)' as never,
+          }}
+        />
+      )}
+
+      {/* Pointer-following subtle raking light & paper edge vignette */}
+      <div
+        aria-hidden="true"
+        className="ds-paper-grain pointer-events-none fixed inset-0 select-none"
+        style={{
+          zIndex: 'calc(var(--z-grain, 60) - 1)' as never,
+          background:
+            'radial-gradient(62% 52% at var(--light-x, 50%) var(--light-y, 32%), transparent 45%, rgba(21, 18, 14, 0.075) 100%)',
+        }}
+      />
+    </>
   );
 }

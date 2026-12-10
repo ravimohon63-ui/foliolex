@@ -11,14 +11,20 @@ import {
   type ReaderPreferences,
   type ThemeMode,
 } from '../design-system/tokens';
+import { playStampClick } from '../utils/sound';
 
 const THEME_STORAGE_KEY = 'folio:theme:v1';
 const PREFS_STORAGE_KEY = 'folio:reader-prefs:v1';
 
+export interface ThemeToggleOrigin {
+  x: number;
+  y: number;
+}
+
 interface ThemeContextValue {
   theme: ThemeMode;
   setTheme: (next: ThemeMode) => void;
-  toggleTheme: () => void;
+  toggleTheme: (origin?: ThemeToggleOrigin) => void;
   readerPrefs: ReaderPreferences;
   updateReaderPrefs: (patch: Partial<ReaderPreferences>) => void;
 }
@@ -94,9 +100,49 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setThemeState(next);
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
-  }, []);
+  const toggleTheme = useCallback((origin?: ThemeToggleOrigin) => {
+    playStampClick();
+
+    if (typeof document === 'undefined' || typeof window === 'undefined') {
+      setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+      return;
+    }
+
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+    };
+
+    if (reducedMotion || typeof doc.startViewTransition !== 'function') {
+      setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+      return;
+    }
+
+    const x = origin?.x ?? window.innerWidth - 44;
+    const y = origin?.y ?? 28;
+    const maxR = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+
+    const root = document.documentElement;
+    root.style.setProperty('--vt-x', `${Math.round(x)}px`);
+    root.style.setProperty('--vt-y', `${Math.round(y)}px`);
+    root.style.setProperty('--vt-r', `${Math.ceil(maxR)}px`);
+    root.setAttribute('data-vt-theme', 'true');
+
+    const nextTheme: ThemeMode = theme === 'light' ? 'dark' : 'light';
+    const vt = doc.startViewTransition(() => {
+      root.setAttribute('data-theme', nextTheme);
+      setThemeState(nextTheme);
+    });
+
+    Promise.resolve(vt.finished)
+      .catch(() => undefined)
+      .finally(() => {
+        root.removeAttribute('data-vt-theme');
+      });
+  }, [theme]);
 
   const updateReaderPrefs = useCallback((patch: Partial<ReaderPreferences>) => {
     setReaderPrefs((prev) => {

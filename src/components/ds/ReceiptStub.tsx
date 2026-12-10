@@ -1,4 +1,5 @@
-import { ExternalLink, ShieldCheck, X } from 'lucide-react';
+import { useState } from 'react';
+import { Check, ExternalLink, Share2, ShieldCheck, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { MOTION_EASE_ARRAY, useMotionOk } from '../../motion';
 import {
@@ -21,6 +22,7 @@ export interface OpenReceiptItem {
 }
 
 interface ReceiptStubProps {
+  articleTitle?: string;
   receipt: OpenReceiptItem;
   references: ArticleReference[];
   disagreement: SourceDisagreement | null;
@@ -60,6 +62,7 @@ function highlightMatchingWords(passage: string, sentenceText: string): React.Re
 }
 
 export function ReceiptStub({
+  articleTitle,
   receipt,
   references,
   disagreement,
@@ -73,7 +76,28 @@ export function ReceiptStub({
   onExpandCompressed,
 }: ReceiptStubProps) {
   const motionOk = useMotionOk();
+  const [shareState, setShareState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const labelsSummary = references.map((r) => `[${r.label}]`).join(' ');
+
+  const handleShareReceiptPng = async () => {
+    if (shareState === 'saving') return;
+    setShareState('saving');
+    try {
+      const { exportReceiptPng } = await import('../../utils/posterExport');
+      await exportReceiptPng({
+        articleTitle,
+        sentenceText: receipt.sentenceText,
+        references,
+        verificationByRefId,
+        disagreement,
+        darkTheme: document.documentElement.getAttribute('data-theme') === 'dark',
+      });
+      setShareState('saved');
+      window.setTimeout(() => setShareState('idle'), 2000);
+    } catch {
+      setShareState('idle');
+    }
+  };
   const primaryRef = references[0];
   const primaryMeta = primaryRef ? inferReferenceMetadata(primaryRef) : null;
 
@@ -147,14 +171,35 @@ export function ReceiptStub({
             {primaryMeta ? ` · ${primaryMeta.tierLabel.toUpperCase()}` : ''}
           </button>
 
-          <button
-            type="button"
-            onClick={() => onClose(receipt.key)}
-            aria-label={`Close receipt ${labelsSummary}`}
-            className="inline-flex h-7 w-7 items-center justify-center text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleShareReceiptPng()}
+              title="Download & copy proof receipt card (.png)"
+              aria-label={
+                shareState === 'saved'
+                  ? `Saved receipt ${labelsSummary} PNG`
+                  : `Share .png — receipt ${labelsSummary}`
+              }
+              className="inline-flex h-7 items-center gap-1 border border-[var(--rule)] bg-[var(--paper-2)] px-2 ds-mono text-[9.5px] font-bold uppercase tracking-[0.06em] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {shareState === 'saved' ? (
+                <Check className="h-3 w-3 text-[var(--sage)]" aria-hidden="true" strokeWidth={2} />
+              ) : (
+                <Share2 className="h-3 w-3 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
+              )}
+              <span>{shareState === 'saved' ? 'Saved' : 'Share .png'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onClose(receipt.key)}
+              aria-label={`Close receipt ${labelsSummary}`}
+              className="inline-flex h-7 w-7 items-center justify-center text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
 
         <blockquote className="ds-receipt-prose mb-4 border-b border-[var(--rule-2)] pb-3 text-[15px] italic text-[var(--ink)]">
@@ -286,6 +331,19 @@ export function ReceiptStub({
           </div>
         )}
       </div>
+
+      {/* Physical serrated receipt slip bottom contour */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 360 8"
+        preserveAspectRatio="none"
+        className="block h-[7px] w-full text-[var(--paper)]"
+      >
+        <polygon
+          fill="currentColor"
+          points="0,8 0,2 10,7 20,1 30,7 40,2 50,7 60,1 70,7 80,2 90,7 100,1 110,7 120,2 130,7 140,1 150,7 160,2 170,7 180,1 190,7 200,2 210,7 220,1 230,7 240,2 250,7 260,1 270,7 280,2 290,7 300,1 310,7 320,2 330,7 340,1 350,7 360,2 360,8"
+        />
+      </svg>
     </m.article>
   );
 }

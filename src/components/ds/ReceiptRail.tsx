@@ -19,6 +19,7 @@ import { StickyNoteCard } from './StickyNoteCard';
 export type RailTabMode = 'receipts' | 'sources' | 'notes';
 
 interface ReceiptRailProps {
+  articleTitle?: string;
   mode: RailTabMode;
   onModeChange: (mode: RailTabMode) => void;
   openReceipts: readonly OpenReceiptItem[];
@@ -53,6 +54,7 @@ const TIER_FILTERS: ReadonlyArray<{ id: 'all' | SourceTier; label: string }> = [
 ];
 
 export function ReceiptRail({
+  articleTitle,
   mode,
   onModeChange,
   openReceipts,
@@ -297,6 +299,7 @@ export function ReceiptRail({
                     }
                   >
                     <ReceiptStub
+                      articleTitle={articleTitle}
                       receipt={receipt}
                       references={refs}
                       disagreement={disagreement}

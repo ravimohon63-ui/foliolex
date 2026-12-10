@@ -9,7 +9,6 @@ import { ConflictCard } from './ds/ConflictCard';
 import { DepthJugControl } from './ds/DepthJugControl';
 import { DiffBlock } from './ds/DiffBlock';
 import { FolioLogoMark } from './ds/FolioLogoMark';
-import { Headline } from './ds/Headline';
 import { KeyFactsTable } from './ds/KeyFactsTable';
 import { PillButton } from './ds/PillButton';
 import { PlateMark } from './ds/PlateMark';
@@ -79,8 +78,19 @@ export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
       <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-14 px-4 pt-8 pb-16 sm:px-8 sm:pt-10 sm:pb-20">
         <div className="ds-ink-rule pb-6 pt-4">
           <span className="ds-eyebrow">Living Type &amp; Plate Bench</span>
-          <Headline className="mt-2">Specimens</Headline>
-          <p className="mt-4 ds-serif text-[19.5px] leading-[1.6] text-[var(--ink-2)] max-w-[58ch]">
+          <div className="relative mt-2 select-none">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 ds-headline ds-overprint-plate text-[clamp(48px,10vw,128px)] leading-[0.86] tracking-[-0.03em]"
+              style={{ transform: 'translate3d(4px, 4px, 0)' }}
+            >
+              Specimens
+            </span>
+            <h1 className="relative z-[1] ds-headline text-[clamp(48px,10vw,128px)] leading-[0.86] tracking-[-0.03em]">
+              Specimens
+            </h1>
+          </div>
+          <p className="mt-5 ds-serif text-[19.5px] leading-[1.6] text-[var(--ink-2)] max-w-[58ch]">
             Every ink token, variable font axis, hard-edged plate, proofreader’s mark, and motion
             spring governing Folio across Proof Paper and Night Press.
           </p>
@@ -256,6 +266,8 @@ export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
             <div key={motionReplayKey} className="space-y-4 border-t border-[var(--rule)] pt-4">
               {(
                 [
+                  ['stamp (520/25)', MOTION_SPRINGS.stamp],
+                  ['press (380/32)', MOTION_SPRINGS.press],
                   ['snap (420/34)', MOTION_SPRINGS.snap],
                   ['settle (260/30)', MOTION_SPRINGS.settle],
                   ['pour (120/16/1.2)', MOTION_SPRINGS.pour],
@@ -407,6 +419,30 @@ export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
                 year: 1843,
                 dateLabel: '1843',
                 text: 'Published translated Menabrea paper with Algorithm Note G.',
+                paragraphIndex: 2,
+              },
+            ]}
+            places={[
+              {
+                id: 'london',
+                name: 'London',
+                region: 'United Kingdom',
+                lat: 51.51,
+                lon: -0.13,
+                x: 99.9,
+                y: 21.4,
+                mentions: 4,
+                paragraphIndex: 0,
+              },
+              {
+                id: 'paris',
+                name: 'Paris',
+                region: 'France',
+                lat: 48.86,
+                lon: 2.35,
+                x: 101.3,
+                y: 22.9,
+                mentions: 2,
                 paragraphIndex: 2,
               },
             ]}

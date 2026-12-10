@@ -79,9 +79,10 @@ export function ArticleBody({
   const motionOk = useMotionOk();
   const [showProofMarksFlash, setShowProofMarksFlash] = useState(false);
   const [visibleParagraphs, setVisibleParagraphs] = useState<Set<number>>(new Set());
+  const [readParagraphs, setReadParagraphs] = useState<Set<number>>(new Set());
   const flashTimerRef = useRef<number | null>(null);
 
-  // Brief 1.6s proofreader strikethrough + caret animation window when rewrite completes
+  // Brief 1.35s proofreader strikethrough + per-word amber flash window when rewrite completes
   useEffect(() => {
     if (rewriteTransitionSeq === 0 || !motionOk || showingSourceWording || committedDepth === 'standard') {
       setShowProofMarksFlash(false);
@@ -92,33 +93,52 @@ export function ArticleBody({
     if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
     flashTimerRef.current = window.setTimeout(() => {
       setShowProofMarksFlash(false);
-    }, 1600);
+    }, 1350);
 
     return () => {
       if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
     };
   }, [rewriteTransitionSeq, motionOk, showingSourceWording, committedDepth]);
 
-  // Track which paragraphs are in the viewport so offscreen paragraphs swap immediately
+  // Track which paragraphs are in viewport and mark read progress for margin ticks
   useEffect(() => {
     const root = articleBodyRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') return;
+    setReadParagraphs(new Set());
     const paras = root.querySelectorAll<HTMLElement>('[data-note-paragraph-index]');
     const observer = new IntersectionObserver(
       (entries) => {
+        const newlyRead: number[] = [];
         setVisibleParagraphs((prev) => {
           const next = new Set(prev);
           for (const entry of entries) {
             const raw = entry.target.getAttribute('data-note-paragraph-index');
             const idx = raw ? Number.parseInt(raw, 10) : -1;
             if (idx < 0) continue;
-            if (entry.isIntersecting) next.add(idx);
-            else next.delete(idx);
+            if (entry.isIntersecting) {
+              next.add(idx);
+              newlyRead.push(idx);
+            } else {
+              next.delete(idx);
+            }
           }
           return next;
         });
+        if (newlyRead.length > 0) {
+          setReadParagraphs((prev) => {
+            let changed = false;
+            const next = new Set(prev);
+            for (const idx of newlyRead) {
+              if (!next.has(idx)) {
+                next.add(idx);
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
+        }
       },
-      { threshold: 0.05 },
+      { threshold: 0.08 },
     );
     paras.forEach((p) => observer.observe(p));
     return () => observer.disconnect();
@@ -171,15 +191,31 @@ export function ArticleBody({
     sentenceStart: number,
     sentenceKey: string,
     keyBase: string,
+    changedWords?: ReadonlySet<string> | null,
   ) => {
     const segments =
       paragraphRanges.length > 0
         ? splitSentenceWithNoteHighlights(text, startOffset, paragraphRanges)
         : [{ text, noteId: null }];
 
+    const renderPlainWithFlash = (plain: string, prefix: string) => {
+      if (!changedWords || changedWords.size === 0) return plain;
+      return plain.split(/(\s+)/).map((tok, i) => {
+        const norm = tok.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (norm.length >= 3 && changedWords.has(norm)) {
+          return (
+            <span key={`${prefix}-fw-${i}`} className="ds-word-flash">
+              {tok}
+            </span>
+          );
+        }
+        return tok;
+      });
+    };
+
     const renderEntitiesInsidePlainChunk = (chunkText: string, chunkLocalOffset: number) => {
       if (!entities || entities.length === 0) {
-        return chunkText;
+        return renderPlainWithFlash(chunkText, keyBase);
       }
 
       const chunkStartInSentence = chunkLocalOffset;
@@ -189,7 +225,7 @@ export function ArticleBody({
         (ent) => ent.startOffset >= chunkStartInSentence && ent.endOffset <= chunkEndInSentence,
       );
       if (overlapping.length === 0) {
-        return chunkText;
+        return renderPlainWithFlash(chunkText, keyBase);
       }
 
       const parts: React.ReactNode[] = [];
@@ -199,7 +235,11 @@ export function ArticleBody({
         const relEnd = ent.endOffset - chunkStartInSentence;
         if (relStart < cursor || relEnd > chunkText.length) continue;
         if (relStart > cursor) {
-          parts.push(chunkText.slice(cursor, relStart));
+          parts.push(
+            <span key={`${keyBase}-pre-${relStart}`}>
+              {renderPlainWithFlash(chunkText.slice(cursor, relStart), `${keyBase}-${relStart}`)}
+            </span>,
+          );
         }
         const mentionText = chunkText.slice(relStart, relEnd);
         parts.push(
@@ -217,7 +257,11 @@ export function ArticleBody({
         cursor = relEnd;
       }
       if (cursor < chunkText.length) {
-        parts.push(chunkText.slice(cursor));
+        parts.push(
+          <span key={`${keyBase}-tail-${cursor}`}>
+            {renderPlainWithFlash(chunkText.slice(cursor), `${keyBase}-tail-${cursor}`)}
+          </span>,
+        );
       }
       return parts;
     };
@@ -323,6 +367,22 @@ export function ArticleBody({
       const matchedDiff =
         showProofMarksFlash && isParaVisible ? diffByRewrittenText.get(sentence.text.trim()) : null;
 
+      let changedWords: Set<string> | null = null;
+      if (matchedDiff) {
+        const origSet = new Set(
+          matchedDiff.originalText
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((w) => w.length >= 3),
+        );
+        changedWords = new Set<string>();
+        for (const w of matchedDiff.rewrittenText.toLowerCase().split(/[^a-z0-9]+/)) {
+          if (w.length >= 3 && !origSet.has(w)) {
+            changedWords.add(w);
+          }
+        }
+      }
+
       const labels = validRefIds
         .map((id) => referencesById[id]?.label || id)
         .filter(Boolean);
@@ -335,7 +395,7 @@ export function ArticleBody({
           data-lit={isLit ? 'true' : undefined}
           initial={
             showProofMarksFlash && isParaVisible
-              ? { opacity: 0.35 }
+              ? { opacity: 0.45 }
               : false
           }
           animate={{ opacity: isDimmedByPeek ? 0.45 : 1 }}
@@ -362,9 +422,7 @@ export function ArticleBody({
             className={`group/sentence ${
               isLit
                 ? 'ds-sentence-lit'
-                : matchedDiff
-                  ? 'text-[var(--sage)]'
-                  : 'group-hover/mark:underline decoration-[var(--plate)]'
+                : 'group-hover/mark:underline decoration-[var(--plate)]'
             }`}
           >
             {renderTextWithHighlightsAndEntities(
@@ -375,6 +433,7 @@ export function ArticleBody({
               sentenceStart,
               receiptKey,
               receiptKey,
+              changedWords,
             )}
           </span>
 
@@ -574,8 +633,36 @@ export function ArticleBody({
                   }
                 }
 
+                const pKeyPrefix = `${committedDepth}-${sectionIdx}-p-${blockIdx}`;
+                const paraRefCount = block.sentences
+                  ? block.sentences.reduce(
+                      (acc, s) => acc + s.refIds.filter((id) => Boolean(referencesById[id])).length,
+                      0,
+                    )
+                  : 0;
+                const paraIsLit = Boolean(litReceiptKey && litReceiptKey.startsWith(`${pKeyPrefix}-`));
+                const paraIsRead = readParagraphs.has(currentParagraphIdx);
+
+                const marginTick = paraRefCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="no-print pointer-events-none absolute -left-5 top-2.5 hidden md:flex flex-col items-center gap-0.5"
+                  >
+                    <span
+                      className={`block w-[3px] transition-all duration-300 ${
+                        paraIsLit
+                          ? 'h-5 bg-[var(--plate)]'
+                          : paraIsRead
+                            ? 'h-3.5 bg-[var(--ink)]/70'
+                            : 'h-2.5 bg-[var(--rule)]'
+                      }`}
+                    />
+                  </span>
+                );
+
                 const renderedParagraph = isArticleLead ? (
-                  <div className="mb-3 md:mb-6">
+                  <div className="relative mb-3 md:mb-6">
+                    {marginTick}
                     <div aria-hidden="true" className="mb-4 h-[3px] w-12 bg-[var(--plate)]" />
                     <p
                       data-note-paragraph-index={currentParagraphIdx}
@@ -583,24 +670,27 @@ export function ArticleBody({
                     >
                       {renderParagraphInlineContent(
                         block,
-                        `${committedDepth}-${sectionIdx}-p-${blockIdx}`,
+                        pKeyPrefix,
                         currentParagraphIdx,
                       )}
                     </p>
                   </div>
                 ) : (
-                  <p
-                    data-note-paragraph-index={currentParagraphIdx}
-                    className={`ds-article-prose ${
-                      isFirstSectionParagraph ? 'ds-drop-cap' : ''
-                    }`.trim()}
-                  >
-                    {renderParagraphInlineContent(
-                      block,
-                      `${committedDepth}-${sectionIdx}-p-${blockIdx}`,
-                      currentParagraphIdx,
-                    )}
-                  </p>
+                  <div className="relative">
+                    {marginTick}
+                    <p
+                      data-note-paragraph-index={currentParagraphIdx}
+                      className={`ds-article-prose ${
+                        isFirstSectionParagraph ? 'ds-drop-cap' : ''
+                      }`.trim()}
+                    >
+                      {renderParagraphInlineContent(
+                        block,
+                        pKeyPrefix,
+                        currentParagraphIdx,
+                      )}
+                    </p>
+                  </div>
                 );
 
                 const showPullQuoteAfter =

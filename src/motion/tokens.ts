@@ -30,6 +30,8 @@ export const MOTION_EASE_CSS = {
 
 export const MOTION_SPRINGS = {
   snap: { type: 'spring' as const, stiffness: 420, damping: 34 },
+  stamp: { type: 'spring' as const, stiffness: 520, damping: 25, mass: 0.9 },
+  press: { type: 'spring' as const, stiffness: 380, damping: 32 },
   settle: { type: 'spring' as const, stiffness: 260, damping: 30 },
   pour: { type: 'spring' as const, stiffness: 120, damping: 16, mass: 1.2 },
   soft: { type: 'spring' as const, stiffness: 90, damping: 20 },

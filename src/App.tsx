@@ -27,6 +27,9 @@ import { restoreLivingTab } from './utils/livingTab';
 
 const CursorAccent = lazy(() => import('./components/ds/CursorAccent'));
 const EasterEggs = lazy(() => import('./components/ds/EasterEggs'));
+const ShortcutOverlay = lazy(() =>
+  import('./components/ds/ShortcutOverlay').then((m) => ({ default: m.ShortcutOverlay })),
+);
 const SearchCommand = lazy(() =>
   import('./components/ds/SearchCommand').then((m) => ({ default: m.SearchCommand })),
 );
@@ -119,6 +122,7 @@ export default function App() {
     route.view === 'article' ? route.searchTerm : '',
   );
   const [commandOpen, setCommandOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [routeAnnouncement, setRouteAnnouncement] = useState('');
 
   const [notes, setNotes] = useState<StickyNote[]>(() =>
@@ -242,16 +246,35 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [syncAfterRouteChange]);
 
-  // Global Cmd/Ctrl+K shortcut
+  // Global Cmd/Ctrl+K + ? pressroom shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((v) => !v);
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      if (e.key === '?' || (e.shiftKey && (e.key === '/' || e.code === 'Slash'))) {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
       }
     };
+    const onOpenShortcuts = () => setShortcutsOpen(true);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('folio:open-shortcuts', onOpenShortcuts);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('folio:open-shortcuts', onOpenShortcuts);
+    };
   }, []);
 
   const navigateToHref = useCallback(
@@ -414,6 +437,9 @@ export default function App() {
                 onClose={() => setCommandOpen(false)}
                 onNavigate={navigateToHref}
               />
+            )}
+            {shortcutsOpen && (
+              <ShortcutOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
             )}
           </Suspense>
         </ErrorBoundary>

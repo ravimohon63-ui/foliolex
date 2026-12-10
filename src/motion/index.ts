@@ -31,3 +31,4 @@ export {
   type PressTransitionKind,
   type SharedElementKind,
 } from './viewTransitions';
+export { getGsap, getCachedGsap, refreshScrollTrigger, type GsapBundle } from './gsapKernel';

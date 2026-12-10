@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AnimatePresence,
   m,
   useMotionValue,
   useMotionValueEvent,
@@ -10,15 +11,15 @@ import {
 import {
   armSharedTransitionSource,
   bindArticlePrefetch,
-  MOTION_DURATIONS_S,
-  MOTION_EASE_ARRAY,
   MOTION_SPRINGS,
   SplitText,
   useMotionOk,
   usePointerFine,
   useScrollVelocity,
 } from '../../motion';
+import { playPressThock } from '../../utils/sound';
 import { SearchBar } from '../ds/SearchBar';
+import { PressHeroIllustration } from './PressHeroIllustration';
 import { ProofSheet, type LiveProofData } from './ProofSheet';
 
 interface HeroProps {
@@ -31,7 +32,9 @@ interface HeroProps {
   proof: LiveProofData | null;
   proofLoading: boolean;
   proofError: boolean;
+  rollingTitle?: string | null;
   onRetryProof: () => void;
+  onPullRandomProof?: () => void;
 }
 
 export function Hero({
@@ -44,7 +47,9 @@ export function Hero({
   proof,
   proofLoading,
   proofError,
+  rollingTitle,
   onRetryProof,
+  onPullRandomProof,
 }: HeroProps) {
   const motionOk = useMotionOk();
   const pointerFine = usePointerFine();
@@ -52,12 +57,13 @@ export function Hero({
   const headlineWrapperRef = useRef<HTMLDivElement | null>(null);
   const searchStickRef = useRef<HTMLDivElement | null>(null);
   const pointerRafRef = useRef<number | null>(null);
+  const lastPointerActiveAtRef = useRef<number>(0);
 
-  // Keystroke letterpress 1px vertical kick on typesetting stick
+  // Keystroke letterpress 1.5px vertical kick on typesetting stick
   const [keyKick, setKeyKick] = useState(false);
   const kickTimerRef = useRef<number | null>(null);
 
-  // Cycling mono prompt placeholder (3 real prompts, stops after 3 cycles)
+  // Cycling mono prompt placeholder
   const [typedPlaceholder, setTypedPlaceholder] = useState<string>(
     placeholderPrompts[0] || 'Ask anything or search Wikipedia…',
   );
@@ -70,7 +76,7 @@ export function Hero({
 
     let cancelled = false;
     let timer = 0;
-    const totalCycles = Math.min(3, placeholderPrompts.length * 1) * placeholderPrompts.length;
+    const totalCycles = Math.min(3, placeholderPrompts.length) * placeholderPrompts.length;
     let step = 0;
 
     const typeNext = () => {
@@ -106,9 +112,39 @@ export function Hero({
     };
   }, [motionOk, placeholderPrompts, query.length]);
 
-  // Single pointermove listener adjusting variable font axis on nearest headline glyphs (capped at 40)
+  // Idle variable-axis breathing across headline glyphs when pointer is still
+  useEffect(() => {
+    if (!motionOk || !pointerFine) return;
+    let rafId = 0;
+    let lastDraw = 0;
+
+    const tick = (now: number) => {
+      rafId = window.requestAnimationFrame(tick);
+      if (now - lastPointerActiveAtRef.current < 1400) return;
+      if (now - lastDraw < 48) return;
+      lastDraw = now;
+
+      const root = headlineWrapperRef.current;
+      if (!root) return;
+      const glyphs = root.querySelectorAll<HTMLElement>('[data-glyph="1"]');
+      const len = Math.min(glyphs.length, 24);
+      const t = now * 0.0016;
+      for (let i = 0; i < len; i += 1) {
+        const wave = (Math.sin(t - i * 0.42) + 1) * 0.5;
+        const wght = Math.round(780 - wave * 110);
+        const wdth = Math.round(75 + wave * 6);
+        glyphs[i].style.fontVariationSettings = `"wdth" ${wdth}, "wght" ${wght}`;
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [motionOk, pointerFine]);
+
+  // Pointer proximity effect on variable font axes
   const handleHeadlinePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!motionOk || !pointerFine || !headlineWrapperRef.current) return;
+    lastPointerActiveAtRef.current = performance.now();
     const clientX = e.clientX;
     const clientY = e.clientY;
     if (pointerRafRef.current) return;
@@ -123,10 +159,10 @@ export function Hero({
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
         const dist = Math.hypot(clientX - cx, clientY - cy);
-        if (dist < 160) {
-          const factor = 1 - dist / 160;
-          const wght = Math.round(800 - factor * 280);
-          const wdth = Math.round(75 + factor * 17);
+        if (dist < 180) {
+          const factor = 1 - dist / 180;
+          const wght = Math.round(800 - factor * 300);
+          const wdth = Math.round(75 + factor * 19);
           el.style.fontVariationSettings = `"wdth" ${wdth}, "wght" ${wght}`;
         } else {
           el.style.fontVariationSettings = '"wdth" 75, "wght" 800';
@@ -136,6 +172,7 @@ export function Hero({
   };
 
   const handleHeadlinePointerLeave = () => {
+    lastPointerActiveAtRef.current = 0;
     if (!headlineWrapperRef.current) return;
     const glyphs = headlineWrapperRef.current.querySelectorAll<HTMLElement>('[data-glyph="1"]');
     glyphs.forEach((el) => {
@@ -143,7 +180,7 @@ export function Hero({
     });
   };
 
-  // Scroll-velocity driven horizontal topic strips (opposite directions, rest when still)
+  // Scroll-velocity driven horizontal topic strips
   useScroll();
   const velocity = useScrollVelocity();
   const row1X = useMotionValue(0);
@@ -153,7 +190,7 @@ export function Hero({
 
   useMotionValueEvent(velocity, 'change', (v) => {
     if (!motionOk) return;
-    const clamped = Math.max(-140, Math.min(140, v * 0.06));
+    const clamped = Math.max(-160, Math.min(160, v * 0.065));
     row1X.set(-clamped);
     row2X.set(clamped);
   });
@@ -168,12 +205,22 @@ export function Hero({
   const row1Topics = useMemo(() => suggestions.slice(0, 6), [suggestions]);
   const row2Topics = useMemo(() => suggestions.slice(6, 12), [suggestions]);
 
+  // Tactile lead-type glyphs dropped into composing tray as user types
+  const leadTypeGlyphs = useMemo(() => {
+    if (!query.trim()) return [];
+    return Array.from(query.slice(-18)).map((ch, idx) => ({
+      id: `${idx}-${ch}`,
+      char: ch === ' ' ? '·' : ch,
+    }));
+  }, [query]);
+
   const handleSearchChange = (val: string) => {
     onQueryChange(val);
     if (motionOk) {
+      playPressThock();
       setKeyKick(true);
       if (kickTimerRef.current) window.clearTimeout(kickTimerRef.current);
-      kickTimerRef.current = window.setTimeout(() => setKeyKick(false), 60);
+      kickTimerRef.current = window.setTimeout(() => setKeyKick(false), 65);
     }
   };
 
@@ -189,14 +236,25 @@ export function Hero({
       id="hero-search-section"
       ref={heroSectionRef}
       aria-label="Search Folio"
-      className="relative flex min-h-[100svh] w-full flex-col justify-between overflow-x-clip px-4 pt-20 pb-8 sm:px-8 sm:pt-24 sm:pb-10"
+      className="relative flex min-h-[100svh] w-full flex-col justify-between overflow-x-clip px-4 pt-18 pb-7 sm:px-8 sm:pt-24 sm:pb-10"
     >
-      <div className="mx-auto grid w-full max-w-[1280px] flex-1 grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        {/* Left: Giant display press lockup + Typesetting stick + Velocity chips */}
+      {/* Subtle flat-riso printing press apparatus anchored behind upper-right stage on md+ */}
+      <div
+        aria-hidden="true"
+        className="hidden md:block pointer-events-none absolute top-14 right-4 sm:right-10 w-[290px] lg:w-[360px] opacity-[0.34] lg:opacity-[0.42]"
+      >
+        <PressHeroIllustration />
+      </div>
+
+      <div className="relative z-[1] mx-auto grid w-full max-w-[1320px] flex-1 grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        {/* Left: Giant edge-to-edge display press lockup + Typesetting stick + Velocity chips */}
         <div className="lg:col-span-7 flex flex-col items-start text-left">
-          <span className="ds-eyebrow mb-4">
-            Open Encyclopedia · Verified Citations
-          </span>
+          <div className="mb-4 flex items-center gap-3">
+            <span className="ds-eyebrow">Open Encyclopedia · Verified Citations</span>
+            <span className="hidden sm:inline-block ds-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+              PRESS NO. 01
+            </span>
+          </div>
 
           <div
             ref={headlineWrapperRef}
@@ -204,57 +262,121 @@ export function Hero({
             onPointerLeave={handleHeadlinePointerLeave}
             className="relative mb-6 w-full select-none"
           >
-            {/* Primary ink headline with kerning-locked orange plate offset */}
-            <h1
-              tabIndex={-1}
-              className="relative z-[1] ds-headline leading-[0.86] tracking-[-0.035em] text-[var(--ink)]"
+            {/* Misregistered Plate Amber overprint ghost layer */}
+            <div
+              aria-hidden="true"
+              className="hidden md:block pointer-events-none absolute inset-0 ds-overprint-plate ds-headline leading-[0.83] tracking-[-0.04em] opacity-90"
               style={{
+                fontSize: 'clamp(74px, 14vw, 206px)',
                 fontVariationSettings: '"wdth" 75, "wght" 800',
-                textShadow: '4px 4px 0 var(--plate)',
+                transform:
+                  'translate(var(--plate-shift-x, 4px), calc(var(--plate-shift-y, 4px) + var(--scroll-misreg-y, 0px)))',
               }}
             >
-              {/* Mobile three-line lockup at 22vw */}
+              <span className="block">Ask</span>
+              <span className="block">anything.</span>
+            </div>
+
+            {/* Primary ink headline */}
+            <h1
+              tabIndex={-1}
+              className="relative z-[1] ds-headline leading-[0.83] tracking-[-0.04em] text-[var(--ink)]"
+              style={{ fontVariationSettings: '"wdth" 75, "wght" 800' }}
+            >
+              {/* Mobile three-line lockup at 21vw */}
               <span
-                className="block md:hidden text-[20vw] leading-[0.86]"
+                className="block md:hidden text-[21vw] leading-[0.85]"
                 aria-label="Ask anything."
+                style={{ textShadow: '3px 3px 0 var(--plate)' }}
               >
                 <span className="block">ASK</span>
                 <span className="block">ANY</span>
                 <span className="block text-[var(--plate-ink)]">THING.</span>
               </span>
 
-              {/* Desktop variable typeset lockup with glyph spans */}
+              {/* Desktop monumental variable typeset lockup with glyph spans */}
               <span
-                className="hidden md:inline-block"
-                style={{ fontSize: 'clamp(64px, 11vw, 168px)' }}
+                className="hidden md:block"
+                style={{ fontSize: 'clamp(74px, 14vw, 206px)' }}
               >
-                <SplitText mode="chars" variant="typeset" stagger={0.028} delay={0.05}>
-                  Ask anything.
-                </SplitText>
+                <span className="block">
+                  <SplitText mode="chars" variant="typeset" stagger={0.025} delay={0.04}>
+                    Ask
+                  </SplitText>
+                </span>
+                <span className="block">
+                  <SplitText mode="chars" variant="typeset" stagger={0.024} delay={0.14}>
+                    anything.
+                  </SplitText>
+                </span>
               </span>
             </h1>
           </div>
 
-          <p className="ds-serif mb-6 max-w-[46ch] text-[19px] leading-[1.52] text-[var(--ink-2)]">
+          <p className="ds-serif mb-6 max-w-[46ch] text-[18.5px] sm:text-[19.5px] leading-[1.52] text-[var(--ink-2)]">
             Every factual sentence carries a receipt to its cited source, surfaces verified
             disagreements, and lets you pour reading depth between plain language and technical detail.
           </p>
 
-          {/* Typesetting Stick Search Input */}
+          {/* Giant Tactile Typesetting Composing Stick */}
           <m.div
             ref={searchStickRef}
-            animate={{ y: keyKick ? 1 : 0 }}
+            animate={{ y: keyKick ? 1.5 : 0 }}
             transition={{ duration: 0.06 }}
             className="w-full"
           >
+            {/* Ruled pica measurement rail along top of composing stick */}
+            <div
+              aria-hidden="true"
+              className="flex items-center justify-between border-x-2 border-t-2 border-[var(--ink)] bg-[var(--tan)] px-3 py-1"
+            >
+              <div className="flex items-center gap-4 ds-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-2)]">
+                <span>0p</span>
+                <span>12p</span>
+                <span className="hidden sm:inline">24p</span>
+                <span className="hidden sm:inline">36p</span>
+              </div>
+              <span className="ds-mono text-[9.5px] font-bold uppercase tracking-[0.14em] text-[var(--ink-2)]">
+                COMPOSING STICK · END WITH ? TO ASK
+              </span>
+            </div>
+
             <SearchBar
               size="lg"
               value={query}
               onChange={handleSearchChange}
               onSubmit={handleSubmit}
               placeholder={typedPlaceholder}
-              className="w-full [&_form]:min-h-[68px] sm:[&_form]:min-h-[72px] [&_input]:placeholder:font-mono [&_input]:placeholder:text-[13px]"
+              className="w-full [&_form]:min-h-[68px] sm:[&_form]:min-h-[74px] [&_form]:!border-t-0 [&_input]:placeholder:font-mono [&_input]:placeholder:text-[13px]"
             />
+
+            {/* Tactile lead-type slugs dropping into place while user types */}
+            <AnimatePresence>
+              {leadTypeGlyphs.length > 0 && (
+                <m.div
+                  aria-hidden="true"
+                  initial={motionOk ? { opacity: 0, y: -4 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={motionOk ? { opacity: 0, y: -4 } : undefined}
+                  className="mt-2 flex flex-wrap items-center gap-1 overflow-hidden border-l-2 border-[var(--plate)] pl-2.5"
+                >
+                  <span className="ds-mono mr-1.5 text-[9.5px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    SET:
+                  </span>
+                  {leadTypeGlyphs.map((item) => (
+                    <m.span
+                      key={item.id}
+                      initial={motionOk ? { y: -10, opacity: 0, scale: 0.85 } : false}
+                      animate={{ y: 0, opacity: 1, scale: 1 }}
+                      transition={MOTION_SPRINGS.stamp}
+                      className="inline-flex h-6 min-w-[20px] items-center justify-center border border-[var(--ink)] bg-[var(--paper-3)] px-1 ds-mono text-[11px] font-bold text-[var(--ink)]"
+                    >
+                      {item.char}
+                    </m.span>
+                  ))}
+                </m.div>
+              )}
+            </AnimatePresence>
           </m.div>
 
           {/* Two opposite scroll-velocity rows of suggested topic chips */}
@@ -267,6 +389,7 @@ export function Hero({
                 <button
                   key={topic}
                   type="button"
+                  data-magnetic
                   onClick={() => onSelectTopic(topic)}
                   {...bindArticlePrefetch(topic)}
                   className="ds-pill-sm shrink-0"
@@ -284,6 +407,7 @@ export function Hero({
                 <button
                   key={topic}
                   type="button"
+                  data-magnetic
                   onClick={() => onSelectTopic(topic)}
                   {...bindArticlePrefetch(topic)}
                   className="ds-pill-sm shrink-0"
@@ -295,20 +419,22 @@ export function Hero({
           </div>
         </div>
 
-        {/* Right: Tilted Live ProofSheet */}
-        <div className="lg:col-span-5 pt-2 lg:pt-6">
+        {/* Right: Floating Tilted Live ProofSheet */}
+        <div className="lg:col-span-5 pt-2 lg:pt-8">
           <ProofSheet
             proof={proof}
             loading={proofLoading}
             error={proofError}
+            rollingTitle={rollingTitle}
             onRetry={onRetryProof}
+            onPullRandom={onPullRandomProof}
             onOpenArticle={onSelectTopic}
           />
         </div>
       </div>
 
       {/* Bottom vertical SCROLL ruler tick */}
-      <div className="mx-auto mt-8 flex w-full max-w-[1280px] items-center justify-between border-t border-[var(--rule)] pt-3">
+      <div className="relative z-[1] mx-auto mt-8 flex w-full max-w-[1320px] items-center justify-between border-t border-[var(--rule)] pt-3">
         <div className="flex items-center gap-3">
           <div
             aria-hidden="true"
@@ -324,8 +450,8 @@ export function Hero({
           </span>
         </div>
 
-        <span className="ds-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
-          Press ⌘K anywhere to search · End a query with ? to ask
+        <span className="ds-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)] text-right">
+          ⌘K Search · ? Shortcuts · End with ? to ask
         </span>
       </div>
     </section>

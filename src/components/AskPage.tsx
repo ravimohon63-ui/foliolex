@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, MessageSquareText, Send } from 'lucide-react';
 import { m } from 'motion/react';
-import { MOTION_EASE_ARRAY, useMotionOk } from '../motion';
+import { MOTION_EASE_ARRAY, MOTION_SPRINGS, useMotionOk } from '../motion';
 import { requestScopedAsk, type ScopedAskResult } from '../services/articleDepth';
 import {
   fetchWikipediaOutcome,
@@ -12,7 +12,6 @@ import { buildArticleHref } from '../utils/routing';
 import type { ArticleReference } from '../utils/sourceReceipts';
 import { Colophon } from './ds/Colophon';
 import { FolioLogoMark } from './ds/FolioLogoMark';
-import { Headline } from './ds/Headline';
 import { PressJamIllustration } from './ds/PressJamIllustration';
 import { PressRun } from './ds/PressRun';
 import { QueryFlag } from './ds/QueryFlag';
@@ -201,9 +200,18 @@ export function AskPage({
             <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
             <span>Proof Query Desk · Zero Uncited Claims</span>
           </span>
-          <Headline align="left" sizeClassName="mt-2 text-[40px] sm:text-[58px] leading-[0.94]">
-            {submittedQuestion.trim() ? submittedQuestion : 'Ask with receipts'}
-          </Headline>
+          <div className="relative mt-2 select-text">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute top-0 left-0 ds-headline ds-overprint-plate text-[clamp(40px,7vw,92px)] leading-[0.9] tracking-[-0.03em]"
+              style={{ transform: 'translate3d(4px, 4px, 0)' }}
+            >
+              {submittedQuestion.trim() ? submittedQuestion : 'Ask with receipts'}
+            </span>
+            <h1 className="relative z-[1] ds-headline text-[clamp(40px,7vw,92px)] leading-[0.9] tracking-[-0.03em]">
+              {submittedQuestion.trim() ? submittedQuestion : 'Ask with receipts'}
+            </h1>
+          </div>
         </div>
 
         <form
@@ -280,7 +288,12 @@ export function AskPage({
         )}
 
         {!loading && askResult && (
-          <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
+          <m.div
+            initial={motionOk ? { opacity: 0, y: 14 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={motionOk ? MOTION_SPRINGS.press : { duration: 0 }}
+            className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start"
+          >
             <section className="lg:col-span-7 ds-card-riso p-5 sm:p-7">
               {resolvedTitle && (
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-4">
@@ -410,7 +423,7 @@ export function AskPage({
                 </div>
               )}
             </aside>
-          </div>
+          </m.div>
         )}
       </main>
 

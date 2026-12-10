@@ -85,7 +85,7 @@ export function usePointerFine(): boolean {
 
 export function useMagnetic(
   ref: RefObject<HTMLElement | null>,
-  { radius = 90, max = 8 }: { radius?: number; max?: number } = {},
+  { radius = 96, max = 11 }: { radius?: number; max?: number } = {},
 ) {
   const motionOk = useMotionOk();
   const pointerFine = usePointerFine();

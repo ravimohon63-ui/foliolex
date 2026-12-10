@@ -3,6 +3,7 @@ import type { ScopedAskResult } from '../../services/articleDepth';
 import type { DepthLevel } from '../../utils/depthRewrite';
 import type { DiffEntry } from '../../utils/diffEngine';
 import type { ArticleReference } from '../../utils/sourceReceipts';
+import type { GeoPlaceMention } from '../../utils/placesExtract';
 import type { KeyFactRow, TimelineEvent, WikipediaArticle } from '../../utils/wikipediaParser';
 import { DiffBlock } from '../ds/DiffBlock';
 import { KeyFactsTable } from '../ds/KeyFactsTable';
@@ -22,6 +23,7 @@ interface ArticleBlocksProps {
   showingSourceWording: boolean;
   onToggleSourceWording: () => void;
   timelineEvents: readonly TimelineEvent[];
+  places?: readonly GeoPlaceMention[];
   onJumpToParagraph: (paragraphIndex: number) => void;
   scopedAskInputRef: React.RefObject<HTMLInputElement | null>;
   scopedAskOpen: boolean;
@@ -69,6 +71,7 @@ export function ArticleTrailingBlocks({
   showingSourceWording,
   onToggleSourceWording,
   timelineEvents,
+  places = [],
   onJumpToParagraph,
   scopedAskInputRef,
   scopedAskOpen,
@@ -105,6 +108,7 @@ export function ArticleTrailingBlocks({
       {!isLoadingBody && !focusMode && (
         <TimelinePanel
           events={timelineEvents}
+          places={places}
           onJumpToParagraph={onJumpToParagraph}
           className="mt-12"
         />
