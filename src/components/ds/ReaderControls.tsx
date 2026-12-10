@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Keyboard, Maximize2, Printer, SlidersHorizontal, X } from 'lucide-react';
+import { Keyboard, Maximize2, Printer, X } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 
 export interface ReaderPreferences {
@@ -71,23 +71,22 @@ export function ReaderControls({
   }, [open]);
 
   return (
-    <div className="no-print relative inline-flex items-center gap-2">
+    <div className="no-print relative inline-flex items-center">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="Typography and reader settings"
-        className="ds-pill-button"
+        className="ds-pill-sm !min-h-[28px] !py-1"
       >
-        <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-        <span className="hidden sm:inline">Type</span>
+        <span className="ds-serif text-[14px] font-bold leading-none">Aa</span>
       </button>
 
       {open && (
         <div
           role="dialog"
           aria-label="Reading typography preferences"
-          className="absolute right-0 top-full z-40 mt-2 w-[276px] rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-3)] p-4 text-[var(--ink)] shadow-[var(--surface-shadow-hover)]"
+          className="ds-card-riso absolute right-0 top-full z-[var(--z-sheet)] mt-2 w-[284px] p-4 text-[var(--ink)]"
         >
           <div className="mb-4 flex items-center justify-between border-b border-[var(--rule)] pb-2.5">
             <span className="ds-eyebrow">Reader Craft</span>
@@ -95,9 +94,9 @@ export function ReaderControls({
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close typography settings"
-              className="rounded-full p-1 text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
+              className="p-1 text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
             </button>
           </div>
 
@@ -113,13 +112,13 @@ export function ReaderControls({
                     type="button"
                     aria-pressed={prefs.font === font}
                     onClick={() => onChangePrefs({ ...prefs, font })}
-                    className={`rounded-lg border px-2 py-2 ds-ui text-[12px] font-semibold cursor-pointer transition-colors ${
+                    className={`border-[1.5px] px-2 py-2 ds-ui text-[12px] font-semibold cursor-pointer transition-colors ${
                       prefs.font === font
-                        ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--cream)]'
-                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)] hover:border-[var(--orange)]'
+                        ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]'
+                        : 'border-[var(--rule)] bg-[var(--paper-3)] text-[var(--ink)] hover:border-[var(--ink)]'
                     }`}
                   >
-                    {font === 'serif' ? 'Fraunces' : 'Jakarta Sans'}
+                    {font === 'serif' ? 'Newsreader' : 'Bricolage'}
                   </button>
                 ))}
               </div>
@@ -136,10 +135,10 @@ export function ReaderControls({
                     type="button"
                     aria-pressed={prefs.size === sz}
                     onClick={() => onChangePrefs({ ...prefs, size: sz })}
-                    className={`rounded-lg border px-2 py-1.5 ds-mono text-[11px] font-bold uppercase cursor-pointer transition-colors ${
+                    className={`border-[1.5px] px-2 py-1.5 ds-mono text-[11px] font-bold uppercase cursor-pointer transition-colors ${
                       prefs.size === sz
-                        ? 'border-[var(--orange)] bg-[var(--orange)] text-[#111111]'
-                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)] hover:border-[var(--orange)]'
+                        ? 'border-[var(--ink)] bg-[var(--plate)] text-[var(--on-plate)]'
+                        : 'border-[var(--rule)] bg-[var(--paper-3)] text-[var(--ink)] hover:border-[var(--ink)]'
                     }`}
                   >
                     {sz}
@@ -159,10 +158,10 @@ export function ReaderControls({
                     type="button"
                     aria-pressed={prefs.leading === ld}
                     onClick={() => onChangePrefs({ ...prefs, leading: ld })}
-                    className={`rounded-lg border px-2 py-1.5 ds-mono text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                    className={`border-[1.5px] px-2 py-1.5 ds-mono text-[10px] font-bold uppercase cursor-pointer transition-colors ${
                       prefs.leading === ld
-                        ? 'border-[var(--orange)] bg-[var(--orange)] text-[#111111]'
-                        : 'border-[var(--rule)] bg-[var(--cream-2)] text-[var(--ink)] hover:border-[var(--orange)]'
+                        ? 'border-[var(--ink)] bg-[var(--plate)] text-[var(--on-plate)]'
+                        : 'border-[var(--rule)] bg-[var(--paper-3)] text-[var(--ink)] hover:border-[var(--ink)]'
                     }`}
                   >
                     {ld}
@@ -182,7 +181,7 @@ export function ReaderControls({
                 aria-label="Keyboard shortcuts"
                 className="ds-pill-sm"
               >
-                <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+                <Keyboard className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
                 <span>?</span>
               </button>
             </div>
@@ -198,7 +197,7 @@ export function ReaderControls({
                 data-active={focusMode ? 'true' : undefined}
                 className="ds-pill-sm"
               >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
                 <span>Focus (F)</span>
               </button>
               <button
@@ -209,7 +208,7 @@ export function ReaderControls({
                 }}
                 className="ds-pill-sm"
               >
-                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
                 <span>Print PDF</span>
               </button>
             </div>
@@ -230,8 +229,9 @@ const SHORTCUTS: ReadonlyArray<{ key: string; desc: string }> = [
   { key: '⌘K / Ctrl+K', desc: 'Open command palette' },
   { key: 'F', desc: 'Toggle Focus reading mode' },
   { key: 'D', desc: 'Cycle Simple · Standard · Expert depth' },
+  { key: 'S', desc: 'Hold to peek at original Wikipedia wording' },
   { key: 'E', desc: 'Peek last hovered inline entity' },
-  { key: 'Esc', desc: 'Close top receipt stub, drawer, or peek' },
+  { key: 'Esc', desc: 'Close top receipt slip, drawer, or peek' },
   { key: '?', desc: 'Show keyboard map' },
 ];
 
@@ -255,26 +255,26 @@ export function ShortcutsSheet({ open, onClose }: ShortcutsSheetProps) {
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+        className="fixed inset-0 bg-[var(--ink)]/50"
       />
       <section
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard shortcuts"
-        className="ds-card-riso relative z-10 w-full max-w-md bg-[var(--cream-2)] p-6 text-[var(--ink)] shadow-[var(--surface-shadow-hover)]"
+        className="ds-card-riso relative z-10 w-full max-w-md bg-[var(--paper-2)] p-6 text-[var(--ink)]"
       >
         <div className="mb-4 flex items-center justify-between border-b border-[var(--rule)] pb-4">
           <span className="ds-eyebrow flex items-center gap-2">
-            <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+            <Keyboard className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
             <span>Keyboard Map</span>
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close shortcuts dialog"
-            className="rounded-full p-1 text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
+            className="p-1 text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
           </button>
         </div>
 
@@ -287,7 +287,7 @@ export function ShortcutsSheet({ open, onClose }: ShortcutsSheetProps) {
               <span className="ds-ui text-[13px] font-medium text-[var(--ink-2)]">
                 {item.desc}
               </span>
-              <kbd className="rounded-md border border-[var(--rule-strong)] bg-[var(--cream-3)] px-2 py-0.5 ds-mono text-[11px] font-semibold text-[var(--ink)]">
+              <kbd className="border border-[var(--ink)] bg-[var(--paper-3)] px-2 py-0.5 ds-mono text-[11px] font-semibold text-[var(--ink)]">
                 {item.key}
               </kbd>
             </li>

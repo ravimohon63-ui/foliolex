@@ -52,7 +52,7 @@ export function ReadingProgressBar({ contentKey }: ReadingProgressBarProps) {
     >
       <m.div
         data-testid="reading-progress-fill"
-        className="h-full w-full origin-left bg-[var(--orange)]"
+        className="h-full w-full origin-left bg-[var(--plate)]"
         style={{ scaleX: prefersReduced ? scrollYProgress : smoothProgress }}
       />
     </div>

@@ -6,15 +6,8 @@ import {
   useState,
 } from 'react';
 import {
-  ArrowLeft,
   BookOpen,
   FileText,
-  GitCompareArrows,
-  Maximize2,
-  MessageSquareText,
-  Minimize2,
-  Scale,
-  Send,
   StickyNote as NoteIcon,
 } from 'lucide-react';
 import type { CreateStickyNoteInput } from '../App';
@@ -40,6 +33,7 @@ import {
 import {
   assignFiguresToSections,
   groupArticleIntoSections,
+  type AssignedSectionFigure,
 } from '../utils/articleSections';
 import {
   buildTitleDepthCacheKey,
@@ -49,58 +43,48 @@ import {
   type DepthLevel,
 } from '../utils/depthRewrite';
 import { computeRewriteDiff } from '../utils/diffEngine';
-import {
-  buildArticleHref,
-  buildCompareHref,
-} from '../utils/routing';
+import { restoreLivingTab, setLivingTabPouring } from '../utils/livingTab';
+import { buildArticleHref } from '../utils/routing';
 import { extractSourceDisagreements } from '../utils/sourceDisagreements';
 import {
   inferReferenceMetadata,
   type ArticleReference,
-  type InlineEntityMention,
   type SourceDisagreement,
   type SourceVerificationResult,
 } from '../utils/sourceReceipts';
 import {
   getParagraphPlainText,
-  resolveParagraphHighlightRanges,
-  splitSentenceWithNoteHighlights,
   type StickyNote,
   type StickyNoteType,
 } from '../utils/stickyNotes';
 import { extractArticleTimeline } from '../utils/timeline';
-import type {
-  ArticleBlock,
-  DisambiguationOption,
-  KeyFactRow,
-  WikipediaArticle,
+import {
+  isValidFigurePlate,
+  type ArticleBlock,
+  type DisambiguationOption,
+  type KeyFactRow,
+  type WikipediaArticle,
 } from '../utils/wikipediaParser';
-import { ArticleSectionsNav } from './ds/ArticleSectionsNav';
+import { ArticleBody } from './article/ArticleBody';
+import { ArticleKeyFactsBlock, ArticleTrailingBlocks } from './article/ArticleBlocks';
+import { ArticleHeader } from './article/ArticleHeader';
+import { ReaderChrome } from './article/ReaderChrome';
 import { ArticleSpine } from './ds/ArticleSpine';
 import { Colophon } from './ds/Colophon';
-import { ConflictCard } from './ds/ConflictCard';
 import { DepthJugControl } from './ds/DepthJugControl';
-import { DiffBlock } from './ds/DiffBlock';
-import { DuotoneFigure } from './ds/DuotoneFigure';
 import { EntityPeekPanel } from './ds/EntityPeekPanel';
-import { FolioLogoMark } from './ds/FolioLogoMark';
 import { Headline } from './ds/Headline';
-import { KeyFactsTable } from './ds/KeyFactsTable';
 import { PillButton } from './ds/PillButton';
+import { PressJamIllustration } from './ds/PressJamIllustration';
+import { PressRun } from './ds/PressRun';
 import {
   readReaderPreferences,
-  ReaderControls,
   ShortcutsSheet,
   writeReaderPreferences,
   type ReaderPreferences,
 } from './ds/ReaderControls';
-import { ReadingProgressBar } from './ds/ReadingProgressBar';
 import { ReceiptRail, type RailTabMode } from './ds/ReceiptRail';
 import type { OpenReceiptItem } from './ds/ReceiptStub';
-import { RevealSection } from './ds/RevealSection';
-import { SearchBar } from './ds/SearchBar';
-import { ThemeToggle } from './ds/ThemeToggle';
-import { TimelinePanel } from './ds/TimelinePanel';
 
 interface ArticlePageProps {
   searchTerm: string;
@@ -244,11 +228,14 @@ export function ArticlePage({
   const [committedDepth, setCommittedDepth] = useState<DepthLevel>('standard');
   const [rewrittenBlocks, setRewrittenBlocks] = useState<ArticleBlock[] | null>(null);
   const [showingSourceWording, setShowingSourceWording] = useState(false);
+  const [isHoldSourcePeeking, setIsHoldSourcePeeking] = useState(false);
   const [isRewriting, setIsRewriting] = useState(false);
+  const [rewriteTransitionSeq, setRewriteTransitionSeq] = useState(0);
   const [depthStatusMessage, setDepthStatusMessage] = useState<string | null>(null);
   const [failedRewriteLevel, setFailedRewriteLevel] = useState<Exclude<DepthLevel, 'standard'> | null>(
     null,
   );
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   // Scoped Ask inside article
   const [scopedAskOpen, setScopedAskOpen] = useState(false);
@@ -272,6 +259,7 @@ export function ArticlePage({
 
   const [status, setStatus] = useState<FetchStatus>('loading');
   const [reloadToken, setReloadToken] = useState(0);
+  const [cachedOfflineTitles, setCachedOfflineTitles] = useState<string[]>([]);
 
   const isRewritingRef = useRef(false);
   const rewriteAbortRef = useRef<AbortController | null>(null);
@@ -282,10 +270,19 @@ export function ArticlePage({
   const articleBodyRef = useRef<HTMLDivElement | null>(null);
   const paragraphTextsByIndexRef = useRef<Map<number, string>>(new Map());
   const highlightTimerRef = useRef<number | null>(null);
+  const lastReceiptFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setDraftQuery(searchTerm);
   }, [searchTerm]);
+
+  useEffect(() => {
+    if (isRewriting && article) {
+      setLivingTabPouring(article.title, visualDepth);
+      return () => restoreLivingTab(`${article.title} — Folio`);
+    }
+    return undefined;
+  }, [isRewriting, article, visualDepth]);
 
   const handleChangePrefs = useCallback((next: ReaderPreferences) => {
     setReaderPrefs(next);
@@ -307,6 +304,8 @@ export function ArticlePage({
     setCommittedDepth('standard');
     setRewrittenBlocks(null);
     setShowingSourceWording(false);
+    setIsHoldSourcePeeking(false);
+    setRewriteTransitionSeq(0);
 
     setOpenReceipts([]);
     setLitReceiptKey(null);
@@ -520,6 +519,35 @@ export function ArticlePage({
     };
   }, [searchTerm, reloadToken]);
 
+  useEffect(() => {
+    if (status !== 'error' || typeof window === 'undefined' || !('caches' in window)) {
+      return;
+    }
+    let cancelled = false;
+    window.caches
+      .open('folio-articles-v2')
+      .then((cache) => cache.keys())
+      .then((requests) => {
+        if (cancelled) return;
+        const titles: string[] = [];
+        for (const req of requests) {
+          const url = new URL(req.url);
+          if (url.pathname.startsWith('/api/wiki/summary/')) {
+            const slug = url.pathname.replace('/api/wiki/summary/', '');
+            const decoded = decodeURIComponent(slug).replace(/_/g, ' ').trim();
+            if (decoded && !titles.includes(decoded)) {
+              titles.push(decoded);
+            }
+          }
+        }
+        setCachedOfflineTitles(titles.slice(0, 8));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [status]);
+
   const executeWithRateLimitRetries = async <T,>(
     run: (signal: AbortSignal) => Promise<T>,
     controller: AbortController,
@@ -587,6 +615,7 @@ export function ArticlePage({
         setCommittedDepth('standard');
         setRewrittenBlocks(null);
         setDisplayedBlocks(article.blocks);
+        setLiveAnnouncement('Standard edition restored');
         return;
       }
 
@@ -597,6 +626,10 @@ export function ArticlePage({
         setCommittedDepth(nextDepth);
         setRewrittenBlocks(cached.blocks);
         setDisplayedBlocks(cached.blocks);
+        setRewriteTransitionSeq((n) => n + 1);
+        setLiveAnnouncement(
+          nextDepth === 'simple' ? 'Simple edition poured' : 'Expert edition poured',
+        );
         return;
       }
 
@@ -646,6 +679,10 @@ export function ArticlePage({
         setCommittedDepth(nextDepth);
         setDepthStatusMessage(null);
         setFailedRewriteLevel(null);
+        setRewriteTransitionSeq((n) => n + 1);
+        setLiveAnnouncement(
+          nextDepth === 'simple' ? 'Simple edition poured' : 'Expert edition poured',
+        );
       } catch (err: unknown) {
         if (controller.signal.aborted) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -711,20 +748,27 @@ export function ArticlePage({
     return computeRewriteDiff(article.blocks, rewrittenBlocks);
   }, [article, committedDepth, rewrittenBlocks]);
 
+  const effectiveDisplayedBlocks = useMemo(() => {
+    if (isHoldSourcePeeking && article && committedDepth !== 'standard') {
+      return article.blocks;
+    }
+    return displayedBlocks;
+  }, [isHoldSourcePeeking, article, committedDepth, displayedBlocks]);
+
   // Extract structured sections, timeline, linked entities, and citation telemetry
   const sections = useMemo(
-    () => groupArticleIntoSections(displayedBlocks),
-    [displayedBlocks],
+    () => groupArticleIntoSections(effectiveDisplayedBlocks),
+    [effectiveDisplayedBlocks],
   );
 
   const timelineEvents = useMemo(
-    () => extractArticleTimeline(displayedBlocks),
-    [displayedBlocks],
+    () => extractArticleTimeline(effectiveDisplayedBlocks),
+    [effectiveDisplayedBlocks],
   );
 
   const linkedEntities = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const block of displayedBlocks) {
+    for (const block of effectiveDisplayedBlocks) {
       if (block.type !== 'paragraph' || !block.sentences) continue;
       for (const s of block.sentences) {
         for (const ent of s.entities ?? []) {
@@ -735,12 +779,12 @@ export function ArticlePage({
     return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([title]) => title);
-  }, [displayedBlocks]);
+  }, [effectiveDisplayedBlocks]);
 
   const citationStats = useMemo(() => {
     let totalSentences = 0;
     let sourcedSentences = 0;
-    for (const block of displayedBlocks) {
+    for (const block of effectiveDisplayedBlocks) {
       if (block.type !== 'paragraph' || !block.sentences) continue;
       for (const s of block.sentences) {
         totalSentences += 1;
@@ -750,7 +794,17 @@ export function ArticlePage({
       }
     }
     return { totalSentences, sourcedSentences };
-  }, [displayedBlocks, referencesById]);
+  }, [effectiveDisplayedBlocks, referencesById]);
+
+  const readingMinutesLeft = useMemo(() => {
+    let words = 0;
+    for (const block of effectiveDisplayedBlocks) {
+      if (block.type === 'paragraph' && block.text) {
+        words += block.text.trim().split(/\s+/).length;
+      }
+    }
+    return Math.max(1, Math.round(words / 220));
+  }, [effectiveDisplayedBlocks]);
 
   const orderedFootnoteRefs = useMemo(() => {
     return Object.values(referencesById).sort((a, b) => {
@@ -761,9 +815,18 @@ export function ArticlePage({
     });
   }, [referencesById]);
 
-  // Open or focus receipt stub in the right rail WITHOUT moving page scroll
+  // Open or focus receipt stub in the right rail WITHOUT moving desktop page scroll
   const handleOpenReceipt = useCallback(
-    (key: string, sentenceText: string, refIds: string[], paragraphIndex = 0) => {
+    (
+      key: string,
+      sentenceText: string,
+      refIds: string[],
+      paragraphIndex = 0,
+      sourceRect?: DOMRect,
+    ) => {
+      if (document.activeElement instanceof HTMLElement) {
+        lastReceiptFocusRef.current = document.activeElement;
+      }
       setOpenReceipts((prev) => {
         const filtered = prev.filter((item) => item.key !== key);
         const stub: OpenReceiptItem = {
@@ -771,26 +834,62 @@ export function ArticlePage({
           sentenceText,
           refIds,
           paragraphIndex,
+          sourceRect: sourceRect
+            ? {
+                left: sourceRect.left,
+                top: sourceRect.top,
+                width: sourceRect.width,
+                height: sourceRect.height,
+              }
+            : undefined,
         };
         return [stub, ...filtered].slice(0, 8);
       });
       setLitReceiptKey(key);
       setRailMode('receipts');
+      setLiveAnnouncement('Slip opened');
       if (typeof window !== 'undefined' && window.innerWidth < 1280) {
         setIsMobileRailOpen(true);
+        if (window.innerWidth < 768) {
+          const target = document.querySelector(`[data-sentence-key="${CSS.escape(key)}"]`);
+          if (target instanceof HTMLElement) {
+            const rect = target.getBoundingClientRect();
+            const desiredTop = window.innerHeight * 0.25;
+            window.scrollBy({ top: rect.top - desiredTop, behavior: 'smooth' });
+          }
+        }
       }
     },
     [],
   );
 
+  const handlePromoteReceipt = useCallback((key: string) => {
+    setOpenReceipts((prev) => {
+      const target = prev.find((item) => item.key === key);
+      if (!target) return prev;
+      return [target, ...prev.filter((item) => item.key !== key)];
+    });
+    setLitReceiptKey(key);
+  }, []);
+
   const handleCloseReceipt = useCallback((key: string) => {
-    setOpenReceipts((prev) => prev.filter((item) => item.key !== key));
+    setOpenReceipts((prev) => {
+      const next = prev.filter((item) => item.key !== key);
+      if (prev[0]?.key === key && lastReceiptFocusRef.current?.isConnected) {
+        const focusEl = lastReceiptFocusRef.current;
+        window.requestAnimationFrame(() => focusEl.focus());
+      }
+      return next;
+    });
     setLitReceiptKey((prev) => (prev === key ? null : prev));
   }, []);
 
   const handleCloseAllReceipts = useCallback(() => {
     setOpenReceipts([]);
     setLitReceiptKey(null);
+    if (lastReceiptFocusRef.current?.isConnected) {
+      lastReceiptFocusRef.current.focus();
+    }
   }, []);
 
   const handleFocusSentenceFromRail = useCallback((key: string) => {
@@ -894,7 +993,7 @@ export function ArticlePage({
   paragraphTextsByIndexRef.current.clear();
   {
     let pCounter = 0;
-    for (const block of displayedBlocks) {
+    for (const block of effectiveDisplayedBlocks) {
       if (block.type === 'paragraph') {
         paragraphTextsByIndexRef.current.set(pCounter, getParagraphPlainText(block));
         pCounter += 1;
@@ -1161,7 +1260,7 @@ export function ArticlePage({
     };
   }, [status, article, displayedBlocks]);
 
-  // Global Article keyboard shortcuts (/, F, D, E, Esc, ?)
+  // Global Article keyboard shortcuts (/, F, D, E, S hold-to-peek, Esc, ?)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -1194,6 +1293,14 @@ export function ArticlePage({
         const curIdx = order.indexOf(committedDepth);
         const nextLevel = order[(curIdx + 1) % order.length];
         void handleSelectDepth(nextLevel);
+      } else if (
+        event.key.toLowerCase() === 's' &&
+        !event.repeat &&
+        status === 'success' &&
+        committedDepth !== 'standard' &&
+        rewrittenBlocks
+      ) {
+        setIsHoldSourcePeeking(true);
       } else if (event.key.toLowerCase() === 'e' && lastHoveredEntity) {
         event.preventDefault();
         handlePushEntity(lastHoveredEntity);
@@ -1210,8 +1317,22 @@ export function ArticlePage({
       }
     };
 
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 's') {
+        setIsHoldSourcePeeking(false);
+      }
+    };
+
+    const onWindowBlur = () => setIsHoldSourcePeeking(false);
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
   }, [
     committedDepth,
     entityStack.length,
@@ -1222,6 +1343,7 @@ export function ArticlePage({
     lastHoveredEntity,
     onOpenCommandPalette,
     openReceipts,
+    rewrittenBlocks,
     shortcutsOpen,
     status,
   ]);
@@ -1242,12 +1364,16 @@ export function ArticlePage({
     }
     canonical.href = canonicalHref;
 
-    // Set per-article generated share card OG image
+    // Set per-article generated PNG share card OG image
     const ogImgUrl = `${window.location.origin}/api/og/${encodeURIComponent(
       article.title.replace(/\s+/g, '_'),
-    )}.svg?sourced=${citationStats.sourcedSentences}&total=${citationStats.totalSentences}`;
+    )}.png?sourced=${citationStats.sourcedSentences}&total=${citationStats.totalSentences}`;
     const ogMeta = document.querySelector('meta[property="og:image"]');
     if (ogMeta) ogMeta.setAttribute('content', ogImgUrl);
+    const ogAltMeta = document.querySelector('meta[property="og:image:alt"]');
+    if (ogAltMeta) ogAltMeta.setAttribute('content', `${article.title} — Folio receipted edition`);
+    const twMeta = document.querySelector('meta[name="twitter:image"]');
+    if (twMeta) twMeta.setAttribute('content', ogImgUrl);
 
     const ldData = [
       {
@@ -1327,340 +1453,55 @@ export function ArticlePage({
     }
   };
 
-  const renderTextWithHighlightsAndEntities = (
-    text: string,
-    startOffset: number,
-    paragraphRanges: ReturnType<typeof resolveParagraphHighlightRanges>,
-    entities: readonly InlineEntityMention[] | undefined,
-    sentenceStart: number,
-    sentenceKey: string,
-    keyBase: string,
-  ) => {
-    // First split sticky note ranges inside this sentence
-    const segments =
-      paragraphRanges.length > 0
-        ? splitSentenceWithNoteHighlights(text, startOffset, paragraphRanges)
-        : [{ text, noteId: null }];
-
-    const renderEntitiesInsidePlainChunk = (chunkText: string, chunkLocalOffset: number) => {
-      if (!entities || entities.length === 0) {
-        return chunkText;
-      }
-
-      const chunkStartInSentence = chunkLocalOffset;
-      const chunkEndInSentence = chunkStartInSentence + chunkText.length;
-
-      const overlapping = entities.filter(
-        (ent) => ent.startOffset >= chunkStartInSentence && ent.endOffset <= chunkEndInSentence,
-      );
-      if (overlapping.length === 0) {
-        return chunkText;
-      }
-
-      const parts: React.ReactNode[] = [];
-      let cursor = 0;
-      for (const ent of overlapping) {
-        const relStart = ent.startOffset - chunkStartInSentence;
-        const relEnd = ent.endOffset - chunkStartInSentence;
-        if (relStart < cursor || relEnd > chunkText.length) continue;
-        if (relStart > cursor) {
-          parts.push(chunkText.slice(cursor, relStart));
-        }
-        const mentionText = chunkText.slice(relStart, relEnd);
-        parts.push(
-          <button
-            key={`${keyBase}-ent-${relStart}`}
-            type="button"
-            data-entity-chip="true"
-            onClick={() => handlePushEntity(ent.title, sentenceKey)}
-            onMouseEnter={() => setLastHoveredEntity(ent.title)}
-            className="inline border-b-[1.5px] border-[var(--orange)]/80 bg-[var(--orange-soft)]/30 px-[1px] rounded-[2px] text-inherit font-inherit leading-inherit transition-colors hover:bg-[var(--orange-soft)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
-          >
-            {mentionText}
-          </button>,
-        );
-        cursor = relEnd;
-      }
-      if (cursor < chunkText.length) {
-        parts.push(chunkText.slice(cursor));
-      }
-      return parts;
-    };
-
-    let runningOffsetInSentence = startOffset - sentenceStart;
-
-    return segments.map((seg, segIdx) => {
-      const segLocalOffset = Math.max(0, runningOffsetInSentence);
-      runningOffsetInSentence += seg.text.length;
-
-      if (!seg.noteId) {
-        return (
-          <span key={`${keyBase}-txt-${segIdx}`}>
-            {renderEntitiesInsidePlainChunk(seg.text, segLocalOffset)}
-          </span>
-        );
-      }
-
-      const noteId = seg.noteId;
-      const isAnchorHighlighted = highlightedAnchorId === noteId;
-      return (
-        <mark
-          key={`${keyBase}-hl-${segIdx}-${noteId}`}
-          role="button"
-          tabIndex={0}
-          data-note-underline-id={noteId}
-          aria-label={`View sticky note for: ${seg.text}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            handleClickUnderline(noteId);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              handleClickUnderline(noteId);
-            }
-          }}
-          className={`inline text-inherit underline decoration-[var(--orange)] decoration-[2.5px] underline-offset-[4px] rounded-[2px] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-            isAnchorHighlighted
-              ? 'bg-[var(--orange-soft)]'
-              : 'bg-[var(--orange-soft)]/50 hover:bg-[var(--orange-soft)]'
-          }`}
-        >
-          {seg.text}
-        </mark>
-      );
-    });
-  };
-
-  const renderParagraphInlineContent = (
-    block: ArticleBlock,
-    keyPrefix: string,
-    paragraphIndex: number,
-  ) => {
-    const paragraphText = getParagraphPlainText(block);
-    const paragraphRanges = resolveParagraphHighlightRanges(
-      paragraphText,
-      paragraphIndex,
-      articleNotes,
-    );
-
-    if (!block.sentences || block.sentences.length === 0) {
-      return renderTextWithHighlightsAndEntities(
-        block.text,
-        0,
-        paragraphRanges,
-        undefined,
-        0,
-        `${keyPrefix}-plain`,
-        keyPrefix,
-      );
-    }
-
-    let charCursor = 0;
-
-    return block.sentences.map((sentence, sIdx) => {
-      const leadingSpaceStart = charCursor;
-      const leadingSpace =
-        sIdx > 0 ? (
-          <span key={`${keyPrefix}-sp-${sIdx}`}>
-            {renderTextWithHighlightsAndEntities(
-              ' ',
-              leadingSpaceStart,
-              paragraphRanges,
-              undefined,
-              leadingSpaceStart,
-              `${keyPrefix}-${sIdx}`,
-              `${keyPrefix}-sp-${sIdx}`,
-            )}
-          </span>
-        ) : null;
-      if (sIdx > 0) charCursor += 1;
-
-      const sentenceStart = charCursor;
-      charCursor += sentence.text.length;
-
-      const validRefIds = sentence.refIds.filter((id) => Boolean(referencesById[id]));
-      const receiptKey = `${keyPrefix}-${sIdx}`;
-      const isLit = litReceiptKey === receiptKey;
-      const isDimmedByPeek =
-        Boolean(entityStack.length > 0 && activeEntityDimSentenceKey) &&
-        activeEntityDimSentenceKey !== receiptKey;
-
-      const labels = validRefIds
-        .map((id) => referencesById[id]?.label || id)
-        .filter(Boolean);
-      const firstRef = validRefIds[0] ? referencesById[validRefIds[0]] : null;
-
-      return (
-        <span
-          key={receiptKey}
-          data-sentence-key={receiptKey}
-          data-lit={isLit ? 'true' : undefined}
-          className={`transition-opacity duration-200 ${isDimmedByPeek ? 'opacity-45' : 'opacity-100'}`}
-        >
-          {leadingSpace}
-          <span className={isLit ? 'ds-sentence-lit transition-colors' : undefined}>
-            {renderTextWithHighlightsAndEntities(
-              sentence.text,
-              sentenceStart,
-              paragraphRanges,
-              sentence.entities,
-              sentenceStart,
-              receiptKey,
-              receiptKey,
-            )}
-          </span>
-
-          {validRefIds.length > 0 && (
-            <button
-              type="button"
-              data-receipt-btn="true"
-              aria-label={`Show source ${labels.join(', ')} for this sentence`}
-              aria-expanded={isLit}
-              onClick={() => handleOpenReceipt(receiptKey, sentence.text, validRefIds)}
-              onMouseEnter={(e) => {
-                if (typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches && firstRef) {
-                  const meta = inferReferenceMetadata(firstRef);
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setHoveredCitation({
-                    text: firstRef.text.slice(0, 110) + (firstRef.text.length > 110 ? '…' : ''),
-                    meta: `${meta.tierLabel}${meta.domain ? ` · ${meta.domain}` : ''}`,
-                    x: Math.min(Math.max(rect.left, 140), window.innerWidth - 150),
-                    y: rect.top - 10,
-                  });
-                }
-              }}
-              onMouseLeave={() => setHoveredCitation(null)}
-              className={`no-print inline-flex items-center justify-center align-super ml-[2px] mr-[2px] rounded px-1 py-[1px] ds-mono text-[10px] font-bold leading-none transition-transform duration-150 hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-                isLit
-                  ? 'border border-[var(--ink)] bg-[var(--orange)] text-[#111111]'
-                  : 'border border-[var(--rule)] bg-[var(--cream-2)] text-[var(--orange-ink)] hover:border-[var(--ink)] hover:bg-[var(--cream-3)]'
-              }`}
-            >
-              [{labels[0]}
-              {labels.length > 1 ? `+${labels.length - 1}` : ''}]
-            </button>
-          )}
-        </span>
-      );
-    });
-  };
-
-  // Match paragraph-to-confirmed-conflict so ConflictCards appear inline right after the contested sentence's paragraph
-  const conflictByParagraphText = useMemo(() => {
-    const map = new Map<string, Array<{ conflict: SourceDisagreement; index: number }>>();
-    verifiedConflicts.forEach((conflict, index) => {
-      const target = (conflict.targetSentence || '').replace(/\s+/g, ' ').trim();
-      const key = target.toLowerCase().slice(0, 80);
-      const list = map.get(key) ?? [];
-      list.push({ conflict, index });
-      map.set(key, list);
-    });
-    return map;
-  }, [verifiedConflicts]);
-
-  const sectionFigures = useMemo(
-    () => assignFiguresToSections(sections, article?.leadImage, article?.figures ?? [], 700),
-    [sections, article?.leadImage, article?.figures],
+  const hasHeaderLeadFigure = Boolean(
+    article?.leadImage && isValidFigurePlate(article.leadImage, true),
   );
+
+  const sectionFigures = useMemo(() => {
+    const mapped = assignFiguresToSections(
+      sections,
+      hasHeaderLeadFigure ? null : article?.leadImage,
+      article?.figures ?? [],
+      700,
+    );
+    const out: Record<number, AssignedSectionFigure | undefined> = {};
+    mapped.forEach((fig, idx) => {
+      if (fig) out[idx] = fig;
+    });
+    return out;
+  }, [sections, hasHeaderLeadFigure, article?.leadImage, article?.figures]);
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[var(--cream)] text-[var(--ink)]"
+      className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)]"
       data-reader-font={readerPrefs.font}
       data-reader-size={readerPrefs.size}
       data-reader-leading={readerPrefs.leading}
     >
-      {status === 'success' && article && (
-        <ReadingProgressBar
-          contentKey={`${article.pageId}-${committedDepth}-${displayedBlocks.length}-${isLoadingBody}`}
-        />
-      )}
+      <div role="status" aria-live="polite" className="sr-only">
+        {liveAnnouncement}
+      </div>
 
-      {/* Masthead (hidden in Focus mode) */}
-      {!focusMode ? (
-        <header className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-3 sm:gap-4 px-4 pt-5 pb-4 sm:px-8 border-b border-[var(--rule)]">
-          <div className="flex items-center gap-5 sm:gap-7">
-            <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                onBack();
-              }}
-              className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
-            >
-              <FolioLogoMark size={22} />
-              <span className="ds-headline-sm text-[22px] leading-none">Folio</span>
-            </a>
+      {/* Slim 44px Hide-on-Scroll Reader Header */}
+      <ReaderChrome
+        draftQuery={draftQuery}
+        onDraftQueryChange={setDraftQuery}
+        onSearch={(term) => onSearch(term)}
+        searchInputRef={searchInputRef}
+        notesCount={notes.length}
+        readerPrefs={readerPrefs}
+        onChangePrefs={handleChangePrefs}
+        focusMode={focusMode}
+        onToggleFocus={() => setFocusMode((v) => !v)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenCommandPalette={onOpenCommandPalette}
+        onBack={onBack}
+        onNavigate={onNavigate}
+      />
 
-            <nav aria-label="Article navigation" className="flex items-center gap-5">
-              <button
-                type="button"
-                onClick={onBack}
-                className="ds-nav-link hidden sm:inline-flex"
-              >
-                <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>Home</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('/notebook')}
-                className="ds-nav-link"
-              >
-                <span>Notebook</span>
-                {notes.length > 0 && (
-                  <span className="ds-mono text-[11px] font-semibold text-[var(--orange-ink)]">
-                    ({notes.length})
-                  </span>
-                )}
-              </button>
-            </nav>
-          </div>
-
-          <SearchBar
-            inputRef={searchInputRef}
-            value={draftQuery}
-            onChange={setDraftQuery}
-            onSubmit={(next) => next.trim() && onSearch(next.trim())}
-            placeholder="Search articles… (/)"
-            className="order-3 w-full sm:order-none sm:ml-auto sm:w-[240px] md:w-[280px]"
-          />
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenCommandPalette}
-              aria-label="Open command palette"
-              className="hidden md:inline-flex ds-pill-sm ds-mono text-[11px] text-[var(--ink-2)]"
-            >
-              <span>⌘K</span>
-            </button>
-
-            <ReaderControls
-              prefs={readerPrefs}
-              onChangePrefs={handleChangePrefs}
-              focusMode={focusMode}
-              onToggleFocus={() => setFocusMode((v) => !v)}
-              onPrint={() => window.print()}
-              onOpenShortcuts={() => setShortcutsOpen(true)}
-            />
-
-            <ThemeToggle compact />
-          </div>
-        </header>
-      ) : (
-        <div className="no-print fixed top-4 right-4 z-40">
-          <PillButton onClick={() => setFocusMode(false)}>
-            <Minimize2 className="h-4 w-4" aria-hidden="true" />
-            <span>Exit Focus (F)</span>
-          </PillButton>
-        </div>
-      )}
-
-      {/* Tablet / Mobile compact utility ribbon (< lg for Depth, < xl for Receipts & Notes) */}
+      {/* Tablet / Mobile utility ribbon (< lg for Depth, < xl for Galley Slips / Sources / Notes) */}
       {status === 'success' && article && !focusMode && (
-        <div className="no-print mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-4 px-4 pt-4 sm:px-8 xl:hidden">
+        <div className="no-print mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 pt-4 sm:px-8 xl:hidden">
           <div className="lg:hidden">
             <DepthJugControl
               variant="inline"
@@ -1671,8 +1512,9 @@ export function ArticlePage({
               statusMessage={isLoadingBody ? null : depthStatusMessage}
               showRetry={Boolean(failedRewriteLevel)}
               onRetry={() => failedRewriteLevel && void handleSelectDepth(failedRewriteLevel)}
-              showingSourceWording={showingSourceWording}
+              showingSourceWording={showingSourceWording || isHoldSourcePeeking}
               onToggleSourceWording={handleToggleSourceWording}
+              onHoldSourceWording={setIsHoldSourcePeeking}
               diffCount={rewriteDiffs.length}
             />
           </div>
@@ -1686,8 +1528,8 @@ export function ArticlePage({
               }}
               className="ds-pill-sm"
             >
-              <FileText className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
-              <span>Receipts ({openReceipts.length})</span>
+              <FileText className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
+              <span>Slips ({openReceipts.length})</span>
             </button>
 
             <button
@@ -1698,7 +1540,7 @@ export function ArticlePage({
               }}
               className="ds-pill-sm"
             >
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
               <span>Sources ({orderedFootnoteRefs.length})</span>
             </button>
 
@@ -1710,40 +1552,40 @@ export function ArticlePage({
               }}
               className="ds-pill-sm"
             >
-              <NoteIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <NoteIcon className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
               <span>Notes ({articleNotes.length})</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Main Three-Column Editorial Spread */}
-      <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8 sm:pb-20">
+      {/* Main Three-Column Proof Sheet Spread */}
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8 sm:pb-20">
         {status === 'loading' && (
           <div
             role="status"
             aria-live="polite"
             aria-label="Loading article"
-            className="mx-auto flex max-w-[66ch] flex-col items-center py-8"
+            className="mx-auto flex max-w-[66ch] flex-col items-start py-10"
           >
             <span className="sr-only">Loading article for {searchTerm}</span>
-            <div
-              data-skeleton-headline="true"
-              className="mb-8 h-14 w-3/4 rounded-lg bg-[var(--tan)] animate-pulse sm:h-16"
-            />
-            <div className="mb-8 h-[2px] w-14 bg-[var(--rule)]" />
-            <div className="w-full space-y-4">
-              <div data-skeleton-line="true" className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-11/12 rounded bg-[var(--tan)] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-5/6 rounded bg-[var(--tan)] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
-              <div data-skeleton-line="true" className="h-4 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
+            <p className="ds-eyebrow mb-3">Edition in press</p>
+            <h1 className="ds-headline text-[42px] sm:text-[60px] mb-6 text-balance">
+              {searchTerm}
+            </h1>
+            <PressRun caption="Setting type…" className="mb-8" />
+            <div className="w-full space-y-3 border-t border-[var(--rule)] pt-6">
+              <div data-skeleton-line="true" className="h-4 w-full bg-[var(--tan)]" />
+              <div data-skeleton-line="true" className="h-4 w-11/12 bg-[var(--tan)]" />
+              <div data-skeleton-line="true" className="h-4 w-5/6 bg-[var(--tan)]" />
+              <div data-skeleton-line="true" className="h-4 w-3/4 bg-[var(--tan)]" />
             </div>
           </div>
         )}
 
         {status === 'not-found' && (
-          <section className="mx-auto max-w-2xl py-12 text-center">
+          <section className="mx-auto max-w-xl py-12 text-center">
+            <PressJamIllustration kind="crumpled" className="mb-5" />
             <Headline align="center" className="mb-6 text-balance">
               We couldn&rsquo;t find that.
             </Headline>
@@ -1773,11 +1615,37 @@ export function ArticlePage({
         )}
 
         {status === 'error' && (
-          <section className="mx-auto max-w-2xl py-12 text-center">
-            <Headline align="center" className="mb-8 text-balance">
+          <section className="mx-auto max-w-xl py-12 text-center">
+            <PressJamIllustration kind="spill" className="mb-5" />
+            <p className="ds-eyebrow mb-2">
+              {typeof navigator !== 'undefined' && !navigator.onLine
+                ? 'Set in lead — reading from your archive'
+                : 'Press interrupted'}
+            </p>
+            <Headline align="center" className="mb-6 text-balance">
               Something went wrong
             </Headline>
-            <PillButton onClick={() => setReloadToken((n) => n + 1)}>Retry</PillButton>
+            <div className="flex flex-wrap justify-center gap-3">
+              <PillButton variant="primary" onClick={() => setReloadToken((n) => n + 1)}>
+                Retry
+              </PillButton>
+              <PillButton onClick={onBack}>Return home</PillButton>
+            </div>
+
+            {cachedOfflineTitles.length > 0 && (
+              <div className="mt-8 border-t border-[var(--rule)] pt-6 text-left">
+                <p className="ds-eyebrow mb-3 text-center">
+                  Available in your offline archive
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {cachedOfflineTitles.map((title) => (
+                    <PillButton key={title} size="sm" onClick={() => onSearch(title)}>
+                      {title}
+                    </PillButton>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         )}
 
@@ -1812,7 +1680,7 @@ export function ArticlePage({
 
         {status === 'success' && article && (
           <div className="flex items-start justify-center gap-8 xl:gap-10">
-            {/* Column 1: Spine (232px) */}
+            {/* Column 1: Spine (220px) */}
             {!focusMode && (
               <ArticleSpine
                 depth={visualDepth}
@@ -1824,8 +1692,9 @@ export function ArticlePage({
                 onRetryDepth={() =>
                   failedRewriteLevel && void handleSelectDepth(failedRewriteLevel)
                 }
-                showingSourceWording={showingSourceWording}
+                showingSourceWording={showingSourceWording || isHoldSourcePeeking}
                 onToggleSourceWording={handleToggleSourceWording}
+                onHoldSourceWording={setIsHoldSourcePeeking}
                 diffCount={rewriteDiffs.length}
                 sections={sections}
                 onSelectSection={handleSelectSection}
@@ -1845,479 +1714,106 @@ export function ArticlePage({
                 }}
                 onToggleFocus={() => setFocusMode((v) => !v)}
                 onPrint={() => window.print()}
+                readingMinutesLeft={readingMinutesLeft}
               />
             )}
 
-            {/* Column 2: Center Editorial Document */}
+            {/* Column 2: Center Editorial Document (max 66ch) */}
             <div
               ref={articleLayoutRef}
               className={`ds-reader-surface relative min-w-0 flex-1 ${
-                focusMode ? 'mx-auto max-w-[68ch]' : 'max-w-[68ch]'
+                focusMode ? 'mx-auto max-w-[66ch]' : 'max-w-[66ch]'
               }`}
               data-reader-font={readerPrefs.font}
               data-reader-size={readerPrefs.size}
               data-reader-leading={readerPrefs.leading}
             >
               <article aria-labelledby="article-headline" aria-busy={isRewriting}>
-                <header className="mb-8 border-b border-[var(--rule-strong)] pb-6 sm:mb-10 sm:pb-8">
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <span className="ds-eyebrow">
-                      {citationStats.totalSentences > 0
-                        ? `${citationStats.sourcedSentences} / ${citationStats.totalSentences} sentences receipted`
-                        : 'Folio Edition'}
-                    </span>
-
-                    <div className="no-print flex flex-wrap items-center gap-2">
-                      {verifiedConflicts.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleJumpToFirstConflict}
-                          className="ds-pill-sm ds-badge-clay ds-mono text-[10.5px] uppercase tracking-[0.06em]"
-                        >
-                          <Scale className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Contested ({verifiedConflicts.length})</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(buildCompareHref(article.title, ''))}
-                        className="ds-pill-sm ds-mono text-[10.5px] uppercase tracking-[0.06em]"
-                      >
-                        <GitCompareArrows className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
-                        <span>Compare</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <Headline
-                    key={article.title}
-                    id="article-headline"
-                    align="left"
-                    sizeClassName="text-[40px] sm:text-[56px] md:text-[64px] text-balance"
-                  >
-                    {article.title}
-                  </Headline>
-
-                  {article.description && (
-                    <p className="mt-4 ds-serif text-[19px] italic leading-snug text-[var(--ink-2)]">
-                      {article.description}
-                    </p>
-                  )}
-
-                  <div className="no-print mt-4 flex flex-wrap items-center gap-2 lg:hidden">
-                    <ArticleSectionsNav
-                      sections={sections}
-                      onSelectSection={handleSelectSection}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setFocusMode((v) => !v)}
-                      className="ds-pill-sm"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Focus</span>
-                    </button>
-                  </div>
-                </header>
-
-                {/* Wikidata Key Facts Table */}
-                {!focusMode && (
-                  <KeyFactsTable
-                    facts={wikidataFacts}
-                    wikidataId={article.wikidataId}
-                    loading={loadingFacts}
-                    className="my-8"
-                  />
-                )}
-
-                {/* Article Prose & Inline ConflictCards */}
-                <div
-                  ref={articleBodyRef}
-                  className={`transition-opacity duration-200 ${
-                    isRewriting ? 'opacity-65' : 'opacity-100'
-                  }`}
-                >
-                  {(() => {
-                    let leadRendered = false;
-                    let globalParagraphIndex = 0;
-                    let renderedConflictIdx = 0;
-
-                    return sections.map((section, sectionIdx) => {
-                      const firstParagraphIdx = section.blocks.findIndex(
-                        (b) => b.type === 'paragraph',
-                      );
-                      const isNumberedSection = Boolean(section.numberLabel && section.title);
-                      const assignedFigure = sectionFigures[sectionIdx] ?? null;
-
-                      const SectionWrapper = sectionIdx > 0 ? RevealSection : 'section';
-
-                      return (
-                        <SectionWrapper
-                          key={`${committedDepth}-${section.id}-${sectionIdx}`}
-                          id={isNumberedSection ? section.id : undefined}
-                          aria-labelledby={
-                            isNumberedSection ? `${section.id}-heading` : undefined
-                          }
-                          className={
-                            isNumberedSection
-                              ? sectionIdx === 0
-                                ? 'pt-2 scroll-mt-8'
-                                : 'mt-12 border-t border-[var(--rule)] pt-8 scroll-mt-8 sm:mt-16 sm:pt-10'
-                              : ''
-                          }
-                        >
-                          {isNumberedSection && (
-                            <div className="mb-4">
-                              <span className="ds-eyebrow mb-2 block">
-                                {section.numberLabel} / SECTION
-                              </span>
-                              <h2 id={`${section.id}-heading`} className="ds-section-heading">
-                                {section.title}
-                              </h2>
-                            </div>
-                          )}
-
-                          <div className="flex flex-col md:block md:flow-root">
-                            {assignedFigure && (
-                              <DuotoneFigure
-                                figure={assignedFigure.figure}
-                                float={assignedFigure.float}
-                                priority={assignedFigure.isLead}
-                                className="order-2 md:order-none"
-                              />
-                            )}
-
-                            {section.blocks.map((block, blockIdx) => {
-                              const prevBlock = blockIdx > 0 ? section.blocks[blockIdx - 1] : null;
-                              const isPreOrFirstParagraph =
-                                firstParagraphIdx === -1 || blockIdx <= firstParagraphIdx;
-                              const orderClass = assignedFigure
-                                ? isPreOrFirstParagraph
-                                  ? 'order-1 md:order-none'
-                                  : 'order-3 md:order-none'
-                                : '';
-                              const immediatelyFollowsMobilePlate =
-                                Boolean(assignedFigure) &&
-                                firstParagraphIdx !== -1 &&
-                                blockIdx === firstParagraphIdx + 1;
-
-                              if (block.type === 'heading') {
-                                const headingMargin =
-                                  blockIdx === 0
-                                    ? ''
-                                    : immediatelyFollowsMobilePlate
-                                      ? 'mt-1 md:mt-7'
-                                      : block.level === 3
-                                        ? 'mt-7'
-                                        : 'mt-6';
-
-                                if (block.level === 3) {
-                                  return (
-                                    <h3
-                                      key={`${committedDepth}-${sectionIdx}-h3-${blockIdx}`}
-                                      className={`ds-article-heading pt-2 text-[21px] sm:text-[22px] ${headingMargin} ${orderClass}`.trim()}
-                                    >
-                                      {block.text}
-                                    </h3>
-                                  );
-                                }
-                                return (
-                                  <h4
-                                    key={`${committedDepth}-${sectionIdx}-h4-${blockIdx}`}
-                                    className={`ds-article-heading pt-1 text-[18px] ${headingMargin} ${orderClass}`.trim()}
-                                  >
-                                    {block.text}
-                                  </h4>
-                                );
-                              }
-
-                              const currentParagraphIdx = globalParagraphIndex;
-                              globalParagraphIndex += 1;
-
-                              const isArticleLead = !leadRendered;
-                              if (isArticleLead) {
-                                leadRendered = true;
-                              }
-
-                              const isFirstSectionParagraph =
-                                isNumberedSection && blockIdx === firstParagraphIdx;
-
-                              let paraMarginClass = '';
-                              if (blockIdx > 0) {
-                                if (immediatelyFollowsMobilePlate) {
-                                  paraMarginClass =
-                                    prevBlock?.type === 'heading'
-                                      ? 'mt-0 md:mt-3'
-                                      : 'mt-0 md:mt-[1.2em]';
-                                } else if (prevBlock?.type === 'heading') {
-                                  paraMarginClass = prevBlock.level === 3 ? 'mt-3' : 'mt-2.5';
-                                } else {
-                                  paraMarginClass = 'mt-[1.2em]';
-                                }
-                              }
-
-                              // Check if any verified ConflictCard attaches to a sentence inside this paragraph
-                              const attachedConflicts: Array<{
-                                conflict: SourceDisagreement;
-                                index: number;
-                              }> = [];
-                              if (block.sentences) {
-                                for (const s of block.sentences) {
-                                  const key = s.text.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
-                                  const hits = conflictByParagraphText.get(key);
-                                  if (hits) {
-                                    for (const h of hits) {
-                                      if (!attachedConflicts.some((a) => a.index === h.index)) {
-                                        attachedConflicts.push(h);
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-
-                              const renderedParagraph = isArticleLead ? (
-                                <div className="mb-2 md:mb-6">
-                                  <div aria-hidden="true" className="mb-4 h-[3px] w-12 bg-[var(--orange)]" />
-                                  <p
-                                    data-note-paragraph-index={currentParagraphIdx}
-                                    className="ds-article-lead ds-drop-cap"
-                                  >
-                                    {renderParagraphInlineContent(
-                                      block,
-                                      `${committedDepth}-${sectionIdx}-p-${blockIdx}`,
-                                      currentParagraphIdx,
-                                    )}
-                                  </p>
-                                </div>
-                              ) : (
-                                <p
-                                  data-note-paragraph-index={currentParagraphIdx}
-                                  className={`ds-article-prose ${
-                                    isFirstSectionParagraph ? 'ds-drop-cap' : ''
-                                  }`.trim()}
-                                >
-                                  {renderParagraphInlineContent(
-                                    block,
-                                    `${committedDepth}-${sectionIdx}-p-${blockIdx}`,
-                                    currentParagraphIdx,
-                                  )}
-                                </p>
-                              );
-
-                              const wrapClasses = `${paraMarginClass} ${orderClass}`.trim() || undefined;
-
-                              if (attachedConflicts.length === 0) {
-                                return (
-                                  <div
-                                    key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}
-                                    className={wrapClasses}
-                                  >
-                                    {renderedParagraph}
-                                  </div>
-                                );
-                              }
-
-                              return (
-                                <div
-                                  key={`${committedDepth}-${sectionIdx}-pwrap-${blockIdx}`}
-                                  className={wrapClasses}
-                                >
-                                  {renderedParagraph}
-                                  {attachedConflicts.map((item) => {
-                                    const domId = `conflict-${renderedConflictIdx}`;
-                                    renderedConflictIdx += 1;
-                                    return (
-                                      <ConflictCard
-                                        key={`${domId}-${item.index}`}
-                                        id={domId}
-                                        conflict={item.conflict}
-                                        referencesById={referencesById}
-                                        onOpenReceiptIds={(claimText, ids) =>
-                                          handleOpenReceipt(`conflict-${item.index}`, claimText, ids)
-                                        }
-                                      />
-                                    );
-                                  })}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </SectionWrapper>
-                      );
-                    });
-                  })()}
-                </div>
-
-                {isLoadingBody && (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    aria-label="Loading rest of article"
-                    className="mt-8 space-y-4"
-                  >
-                    <span className="sr-only">Loading remaining article sections</span>
-                    <div className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
-                    <div className="h-4 w-11/12 rounded bg-[var(--tan)] animate-pulse" />
-                    <div className="h-4 w-5/6 rounded bg-[var(--tan)] animate-pulse" />
-                    <div className="h-4 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
-                  </div>
-                )}
-
-                {/* Transparent Diff ChangeLog whenever depth !== standard */}
-                <DiffBlock
-                  level={committedDepth}
-                  diffs={rewriteDiffs}
-                  showingSourceWording={showingSourceWording}
-                  onToggleSourceWording={handleToggleSourceWording}
+                <ArticleHeader
+                  article={article}
+                  committedDepth={committedDepth}
+                  showingSourceWording={showingSourceWording || isHoldSourcePeeking}
+                  sections={sections}
+                  referencesById={referencesById}
+                  verifiedConflicts={verifiedConflicts}
+                  verificationByRefId={verificationByRefId}
+                  sourcedSentences={citationStats.sourcedSentences}
+                  totalSentences={citationStats.totalSentences}
+                  onJumpToFirstConflict={handleJumpToFirstConflict}
+                  onSelectSection={handleSelectSection}
+                  onSelectSentenceKey={(sentenceKey) =>
+                    handleFocusSentenceFromRail(sentenceKey)
+                  }
+                  onToggleFocus={() => setFocusMode((v) => !v)}
+                  onNavigate={onNavigate}
                 />
 
-                {/* Dated Events Timeline */}
-                {!isLoadingBody && !focusMode && (
-                  <TimelinePanel
-                    events={timelineEvents}
-                    onJumpToParagraph={handleJumpToParagraph}
-                    className="mt-12"
-                  />
-                )}
+                <ArticleKeyFactsBlock
+                  focusMode={focusMode}
+                  wikidataFacts={wikidataFacts}
+                  wikidataId={article.wikidataId}
+                  loadingFacts={loadingFacts}
+                />
 
-                {/* Scoped Follow-up Ask inside the article */}
-                {!focusMode && (
-                  <RevealSection
-                    id="scoped-ask-box"
-                    aria-label={`Ask a question about ${article.title}`}
-                    className="ds-card-riso no-print mt-12 p-4 sm:p-6"
-                  >
-                    <div className="mb-4 flex items-center justify-between gap-2">
-                      <span className="ds-eyebrow flex items-center gap-2">
-                        <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Ask about {article.title} · Scoped with Receipts</span>
-                      </span>
-                      {!scopedAskOpen && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setScopedAskOpen(true);
-                            window.setTimeout(() => scopedAskInputRef.current?.focus(), 30);
-                          }}
-                          className="ds-mono text-[10.5px] font-bold underline decoration-[var(--orange)] underline-offset-4 cursor-pointer"
-                        >
-                          Open
-                        </button>
-                      )}
-                    </div>
+                <ArticleBody
+                  articleBodyRef={articleBodyRef}
+                  sections={sections}
+                  sectionFigures={sectionFigures}
+                  committedDepth={committedDepth}
+                  isRewriting={isRewriting}
+                  isLoadingBody={isLoadingBody}
+                  showingSourceWording={showingSourceWording}
+                  isHoldSourcePeeking={isHoldSourcePeeking}
+                  rewriteDiffs={rewriteDiffs}
+                  rewriteTransitionSeq={rewriteTransitionSeq}
+                  referencesById={referencesById}
+                  verifiedConflicts={verifiedConflicts}
+                  litReceiptKey={litReceiptKey}
+                  entityStackLength={entityStack.length}
+                  activeEntityDimSentenceKey={activeEntityDimSentenceKey}
+                  articleNotes={articleNotes}
+                  highlightedAnchorId={highlightedAnchorId}
+                  onOpenReceipt={(key, sentenceText, refIds, pIdx, rect) =>
+                    handleOpenReceipt(key, sentenceText, refIds, pIdx, rect)
+                  }
+                  onHoverCitation={setHoveredCitation}
+                  onPushEntity={(title, sentenceKey) =>
+                    handlePushEntity(title, sentenceKey)
+                  }
+                  onHoverEntity={setLastHoveredEntity}
+                  onClickNoteUnderline={handleClickUnderline}
+                />
 
-                    <form onSubmit={handleSubmitScopedAsk} className="flex flex-wrap gap-2">
-                      <input
-                        ref={scopedAskInputRef}
-                        type="text"
-                        value={scopedAskInput}
-                        onFocus={() => setScopedAskOpen(true)}
-                        onChange={(e) => setScopedAskInput(e.target.value)}
-                        placeholder={`Ask a specific question grounded in this article…`}
-                        aria-label={`Ask a question about ${article.title}`}
-                        className="w-full min-w-0 sm:w-auto sm:flex-1 rounded-full border border-[var(--rule-strong)] bg-[var(--cream-3)] px-4 py-2 ds-ui text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--orange)] focus:outline-none focus:ring-2 focus:ring-[var(--orange-soft)]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={scopedAskLoading || !scopedAskInput.trim()}
-                        className="ds-pill-button shrink-0 disabled:opacity-50"
-                      >
-                        <Send className="h-4 w-4" aria-hidden="true" />
-                        <span>{scopedAskLoading ? 'Checking…' : 'Ask'}</span>
-                      </button>
-                    </form>
-
-                    {scopedAskError && (
-                      <p className="mt-4 ds-ui text-[13px] font-semibold text-[var(--clay)]">
-                        {scopedAskError}
-                      </p>
-                    )}
-
-                    {scopedAskResult && (
-                      <div className="mt-4 border-t border-[var(--rule)] pt-4">
-                        {!scopedAskResult.answerable ||
-                        scopedAskResult.answerSentences.length === 0 ? (
-                          <p className="ds-serif text-[16px] text-[var(--ink-2)]">
-                            {scopedAskResult.reason ||
-                              'The cited sources on this page do not directly confirm an answer to that question.'}
-                          </p>
-                        ) : (
-                          <div className="space-y-2 ds-serif text-[16.5px] leading-relaxed text-[var(--ink)]">
-                            <p>
-                              {scopedAskResult.answerSentences.map((s, idx) => (
-                                <span key={`ask-s-${idx}`}>
-                                  {idx > 0 ? ' ' : ''}
-                                  {s.text}
-                                  {s.refIds.length > 0 && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleOpenReceipt(
-                                          `scoped-ask-${idx}`,
-                                          s.text,
-                                          s.refIds,
-                                        )
-                                      }
-                                      className="ml-1 inline-flex items-center rounded border border-[var(--rule-strong)] bg-[var(--cream-3)] px-1 py-[1px] ds-mono text-[10px] font-bold text-[var(--orange-ink)] align-super cursor-pointer"
-                                    >
-                                      [{s.refIds.map((r) => referencesById[r]?.label || r).join(',')}]
-                                    </button>
-                                  )}
-                                </span>
-                              ))}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </RevealSection>
-                )}
-
-                {/* Print / PDF Numbered Footnotes (hidden on screen, rendered on print) */}
-                {orderedFootnoteRefs.length > 0 && (
-                  <section className="print-only-footnotes" aria-label="Printed citations">
-                    <h2 className="ds-serif text-[16pt] font-bold mb-4">
-                      Sources &amp; Citations — {article.title}
-                    </h2>
-                    <ol className="space-y-2 text-[9.5pt] leading-snug">
-                      {orderedFootnoteRefs.map((ref) => (
-                        <li key={`print-fn-${ref.id}`}>
-                          <strong>[{ref.label}]</strong> {ref.text}
-                          {ref.url ? ` — ${ref.url}` : ''}
-                        </li>
-                      ))}
-                    </ol>
-                  </section>
-                )}
-
-                <footer className="mt-12 border-t border-[var(--rule)] pt-8 text-center">
-                  <p className="ds-label text-[var(--ink-2)] leading-relaxed">
-                    Text adapted from Wikipedia (
-                    <a
-                      href={article.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline decoration-[var(--rule)] underline-offset-4 hover:text-[var(--ink)] hover:decoration-[var(--orange)]"
-                    >
-                      {article.title}
-                    </a>
-                    ), licensed under{' '}
-                    <a
-                      href="https://creativecommons.org/licenses/by-sa/4.0/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline decoration-[var(--rule)] underline-offset-4 hover:text-[var(--ink)] hover:decoration-[var(--orange)]"
-                    >
-                      CC BY-SA 4.0
-                    </a>
-                    .
-                  </p>
-                </footer>
+                <ArticleTrailingBlocks
+                  article={article}
+                  focusMode={focusMode}
+                  isLoadingBody={isLoadingBody}
+                  committedDepth={committedDepth}
+                  rewriteDiffs={rewriteDiffs}
+                  totalSentences={citationStats.totalSentences}
+                  showingSourceWording={showingSourceWording || isHoldSourcePeeking}
+                  onToggleSourceWording={handleToggleSourceWording}
+                  timelineEvents={timelineEvents}
+                  onJumpToParagraph={handleJumpToParagraph}
+                  scopedAskInputRef={scopedAskInputRef}
+                  scopedAskOpen={scopedAskOpen}
+                  onSetScopedAskOpen={setScopedAskOpen}
+                  scopedAskInput={scopedAskInput}
+                  onScopedAskInputChange={setScopedAskInput}
+                  scopedAskLoading={scopedAskLoading}
+                  scopedAskError={scopedAskError}
+                  scopedAskResult={scopedAskResult}
+                  onSubmitScopedAsk={handleSubmitScopedAsk}
+                  orderedFootnoteRefs={orderedFootnoteRefs}
+                  referencesById={referencesById}
+                  onOpenReceipt={(key, sentenceText, refIds) =>
+                    handleOpenReceipt(key, sentenceText, refIds)
+                  }
+                />
               </article>
             </div>
 
-            {/* Column 3: Receipt Rail (356px desktop + mobile sheet drawer) */}
+            {/* Column 3: Galley Receipt Rail (360px desktop + tablet drawer / phone bottom sheet) */}
             {!focusMode && (
               <ReceiptRail
                 mode={railMode}
@@ -2329,6 +1825,7 @@ export function ArticlePage({
                 verifyingRefIds={verifyingRefIds}
                 onVerifyRef={(sentenceText, ref) => void handleVerifyRef(sentenceText, ref)}
                 onCloseReceipt={handleCloseReceipt}
+                onPromoteReceipt={handlePromoteReceipt}
                 onCloseAllReceipts={handleCloseAllReceipts}
                 onFocusSentence={handleFocusSentenceFromRail}
                 notes={articleNotes}
@@ -2347,6 +1844,23 @@ export function ArticlePage({
         )}
       </main>
 
+      {/* Mobile & Focus Mode Mini 56px Depth Jug FAB */}
+      {status === 'success' && article && !isLoadingBody && (
+        <div className={focusMode ? 'block' : 'lg:hidden'}>
+          <DepthJugControl
+            variant="mini"
+            depth={visualDepth}
+            onSelectDepth={handleSelectDepth}
+            isRewriting={isRewriting}
+            disabled={isRewriting || isLoadingBody}
+            statusMessage={depthStatusMessage}
+            showingSourceWording={showingSourceWording || isHoldSourcePeeking}
+            onToggleSourceWording={handleToggleSourceWording}
+            onHoldSourceWording={setIsHoldSourcePeeking}
+          />
+        </div>
+      )}
+
       {!focusMode && <Colophon onNavigate={onNavigate} />}
 
       {/* Desktop non-touch micro-tooltip when hovering [n] citation mark */}
@@ -2357,9 +1871,9 @@ export function ArticlePage({
             left: `${hoveredCitation.x}px`,
             top: `${hoveredCitation.y}px`,
           }}
-          className="no-print pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full max-w-[280px] rounded-xl border border-[var(--rule-strong)] bg-[var(--cream-3)] px-3.5 py-2.5 text-left shadow-[var(--surface-shadow-hover)]"
+          className="no-print pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full max-w-[280px] rounded-xl border border-[var(--ink)] bg-[var(--paper-3)] px-3.5 py-2.5 text-left "
         >
-          <p className="ds-mono text-[9.5px] font-bold uppercase tracking-[0.08em] text-[var(--orange-ink)]">
+          <p className="ds-mono text-[9.5px] font-bold uppercase tracking-[0.08em] text-[var(--plate-ink)]">
             {hoveredCitation.meta}
           </p>
           <p className="mt-1 ds-ui text-[11.5px] leading-snug text-[var(--ink)]">
@@ -2379,9 +1893,9 @@ export function ArticlePage({
           }}
           onMouseDown={(event) => event.preventDefault()}
           onClick={handlePinSelectedNote}
-          className="ds-pill-sm no-print fixed z-40 -translate-x-1/2 bg-[var(--cream-3)]"
+          className="ds-pill-sm no-print fixed z-40 -translate-x-1/2 bg-[var(--paper-3)]"
         >
-          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--orange)]" />
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--plate)]" />
           <span>Pin a note</span>
         </button>
       )}

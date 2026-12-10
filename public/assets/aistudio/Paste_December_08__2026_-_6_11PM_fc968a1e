@@ -1,0 +1,422 @@
+Folio — The God-Mode Design Prompt Pack
+Prompts to redesign the foliolex-main codebase into an award-calibre, fully animated reading product. Written 8 December 2026 against the zip you uploaded. Nothing in the code was changed. This is the instruction set you feed to your builder.
+0 · How to use this
+1.  Paste the Master Directive (section 3) into your builder first, as project instructions if it has them, otherwise as message one. If your builder has a small context window, use the Compact Directive (section 4) instead.
+2.  Then send Prompts 01 → 13 one at a time, in order. Each is self-contained, names the real files, and ends with acceptance criteria. Don't batch them. Builders do their best work one pass at a time.
+3.  After every prompt, send the Review Loop (Prompt R, at the end). It turns "done" into "good".
+4.  If the builder drifts, use the Rescue prompts at the end.
+Prompts 01 and 02 look unglamorous, but everything else rests on them. Prompt 05 (Home) and Prompt 06 (Article) are where the site is won or lost.
+1 · What's actually in the zip (audit)
+What it is. React 19 + Vite 8 + Tailwind 4 + motion 12 on the front end. An Express server (server.ts, 1,377 lines) with Gemini behind depth rewrites, conflict verification, claim verification, scoped Ask, entity peek and OG images, over live Wikipedia and Wikidata. Seven routes: home, article, ask, compare, notebook, search, specimens.
+The important finding: the product is mostly built. Real URLs, ⌘K, PWA, dark mode, the three-column receipt-rail article, conflict cards, diff changelog, Wikidata key facts, entity peek, print stylesheet and reduced-motion plumbing all exist. So this is a design, motion and experience problem, not a feature problem, and the prompts below can leave the logic alone.
+What's worth protecting
+• The thesis: every sentence is a receipt. It is a genuinely sharp idea.
+• The article layout (spine / 68ch body / receipt rail) and the Depth Jug.
+• Live, no-mock data: On This Day, the live proof strip, real receipts.
+• Accessibility habits: MotionConfig reducedMotion="user", aria-* on controls, orange-ink for text.
+What's holding it back (each point verified in the code)
+1.  Two design systems, and one is dead. tokens.ts and tokens.test.ts still describe Anton / Archivo / Newsreader, a four-colour palette (#EFE4D0…) and hard 4px orange offset shadows. The running CSS uses Fraunces / Plus Jakarta Sans / JetBrains Mono, #F4EFE6 cream, soft blurred shadows, 1px hairline cards and rounded pills. The tests assert a look the product no longer has. The hard-edged riso identity, the one genuinely ownable thing, got sanded down into tasteful-generic "warm SaaS".
+2.  Dark mode drifted too. It is cool grey (#101113 / #17181C / #1E2025), not the warm ink the original spec called for.
+3.  Motion is a stock kit. One 22px fade-up reused on every home section, a 3.6° card tilt, a per-letter headline rise, an endlessly bobbing lamp illustration, a 42s marquee. There is no scroll-linked storytelling and no shared-element transition. App.tsx calls startViewTransition, but no element anywhere has a view-transition-name, so every route change is the browser's default cross-fade.
+4.  Home describes the thesis instead of demonstrating it. The live proof strip is good (real data) but sits in the same 1,040px column as everything else, in equal-weight cards. SceneVisual.tsx and HOME_SCENES are dead code; only a test imports them.
+5.  The article, the real product, is one 2,406-line component with roughly 87 hook call sites. That is the main obstacle to adding choreography safely.
+6.  Type says nothing about Folio. Fraunces + Plus Jakarta Sans is currently the most common "editorial AI" pairing. Fonts also load through a render-blocking Google Fonts stylesheet.
+7.  Contrast discipline is half there. The accent orange #E58D35 on cream is 2.24:1: fine for fills and rules, never for text, and also too weak for focus indicators (WCAG needs 3:1). The code correctly uses orange-ink (5.81:1) for text; keep that rule and extend it to focus rings.
+8.  Smaller things. SpecimensPage hardcodes 16 hex values; PaperGrain is a full-viewport live feTurbulence filter with a blend mode at z-60, which is a known scroll-jank risk on mid-range phones; og:image points at an .svg URL, and major social platforms generally need a raster image (PNG/JPG) for link previews.
+2 · The concept: "The Proof Sheet"
+A site wins awards when a jury understands its idea in ten seconds and every detail obeys it. Folio's idea is that claims get proofed, and printing already has the vocabulary: proofs, galleys, registration, misregistration, proofreader's marks, stet, author's queries. Use it literally and consistently, once. It's what stops receipts, conflicts, diffs and notes from being four features and makes them one world.
+Product feature
+Print metaphor
+Visual treatment
+Source receipt
+Galley slip torn from a proof
+Perforated strip, mono slip ID, flies from the clicked mark into the rail on a thin orange thread
+Source verified
+STET ("let it stand")
+Sage rubber stamp, slight rotation, ink-bleed edge, thumps down
+Sources disagree
+AU? (author's query)
+Clay margin flag; two claims printed out of register
+Depth rewrite changelog
+Proofreader's marks
+Struck text, caret insert, deleatur glyph in the margin
+Sticky notes
+Margin pencil notes
+Taped paper slips, marker-pen highlights
+Loading
+A press run
+Ink-roller sweep; copy like "Setting type…", "Pulling a proof…"
+Page transition
+Pulling a sheet
+Two-pass wipe: black plate, then the orange plate lands 3px off-register
+Footer
+Colophon
+Oversized wordmark, a real edition number from today's date
+The one motion law: loud at the door, quiet in the room. Home and transitions get cinematic treatment. The article is hushed: motion there only answers an action (open a receipt, pour the jug) and nothing else moves. Reading is the product. Sites that win on craft feel inevitable, not busy.
+Five rules that make it feel expensive
+1.  One hero moment per screen.
+2.  No ambient looping except a single signature; everything else answers a user action or a scroll position.
+3.  Every animation is interruptible and reversible.
+4.  Stagger by meaning (sentence, then mark, then slip), never by array index.
+5.  Animate compositor properties only: transform, opacity, clip-path.
+3 · The Master Directive (paste this first)
+ROLE
+You are a principal product designer and creative technologist who has won Awwwards Site of the Day and FWA with editorial and reference products, and a staff front-end engineer who ships them at 60fps and WCAG 2.2 AA. You will be given a sequence of prompts. Treat every prompt as a design brief you own end to end.
+
+PRODUCT
+Folio is an encyclopedia where every sentence carries a receipt: live Wikipedia/Wikidata articles with sentence-level source receipts, surfaced source disagreements, adjustable reading depth (Simple / Standard / Expert) via the Depth Jug, entity peek, Ask, Compare and a sticky-note Notebook. The codebase is React 19 + TypeScript + Vite + Tailwind 4 + motion (Framer Motion) + an Express server. The product logic is finished and good. Your job is the design, motion and experience layer.
+
+CONCEPT: THE PROOF SHEET
+Folio proofs claims the way a print shop proofs a page. Use this vocabulary literally and consistently: receipts are galley slips; verified claims get a STET stamp; disagreements get an AU? query flag with two plates printed out of register; the depth changelog uses proofreader's marks; loading is a press run; page transitions are a two-pass print wipe (black plate, then the orange plate lands 3px off). Loud at the door, quiet in the room: Home and transitions are cinematic; the Article is calm and only moves in response to an action.
+
+DO NOT TOUCH (logic is finished)
+server.ts, src/services/*, src/utils/* (you may ADD new utils; do not change existing behavior or signatures), API contracts, parsing, receipt/disagreement/depth logic, routing logic. If a design change seems to require touching these, stop and explain in one line instead.
+
+NON-NEGOTIABLES
+1. No mock data. Everything shown is live or cached-real. If data is missing, show a designed empty state, never fake content.
+2. Never block reading on animation or AI. Content is readable before any effect runs.
+3. Every animation is interruptible, uses only transform/opacity/clip-path (filters only on small elements), and has a deliberate reduced-motion equivalent (not just 'off').
+4. WCAG 2.2 AA in both themes: text contrast >= 4.5:1, UI and focus indicators >= 3:1, targets >= 24px, keyboard-complete.
+5. One source of truth for design tokens (CSS custom properties in index.css, mirrored in tokens.ts). No hex literals in components.
+6. No new UI frameworks. Allowed new dependencies only: lenis, @fontsource-variable/bricolage-grotesque, @fontsource-variable/newsreader, @fontsource/jetbrains-mono, @playwright/test, @axe-core/playwright, @resvg/resvg-js.
+7. Ship in small steps. After each step run: npm run lint && npm test && npm run build. Never leave the app broken.
+
+DESIGN LAW
+- Hard-edged plates: raised things are an ink border plus a 3px offset orange plate. No soft blurred drop shadows on content. No gradients except grain and duotone. No blue, purple or grey chrome. No emoji. Icons: lucide, stroke 1.75.
+- Restraint: at most ONE decorative paper detail per view (crop marks, registration ticks, perforation).
+- Orange (--plate) is graphic only: fills, rules, shadows, underlines. Text that needs the accent uses --plate-ink. Text on an orange fill uses --on-plate.
+- Type: Bricolage Grotesque (display + UI; variable wdth 75-100, wght 200-800), Newsreader (all reading text; opsz 6-72), JetBrains Mono (metadata, IDs, eyebrows). Body 19.5px/1.68 at 66ch.
+- Motion tokens: --ease-out cubic-bezier(.16,1,.3,1); --ease-inout cubic-bezier(.65,0,.35,1); --ease-press cubic-bezier(.7,0,.2,1); durations 120/200/320/520/800/1200ms.
+
+TOKENS (light 'Proof Paper' / dark 'Night Press')
+light: --paper #F3ECDC; --paper-2 #F9F4E8; --paper-3 #FFFDF6; --ink #15120E; --ink-2 rgba(21,18,14,.78); --ink-3 rgba(21,18,14,.64); --plate #F08A2C; --plate-ink #9A4204; --on-plate #15120E; --tan #E3D8C3; --clay #A33720; --sage #2C5D2A; --rule rgba(21,18,14,.16)
+dark: --paper #14100B; --paper-2 #1C1710; --paper-3 #251E15; --ink #F2E8D5; --ink-2 rgba(242,232,213,.80); --ink-3 rgba(242,232,213,.66); --plate #F2A04E; --plate-ink #F0BE86; --on-plate #15120E; --tan #2B2418; --clay #EE8E74; --sage #93C987; --rule rgba(242,232,213,.16)
+Dark mode is ink on a dark press: warm, never grey, never #121212.
+
+WORKING METHOD
+Read every file you will touch before editing it. Prefer extracting and restyling over rewriting. Keep diffs reviewable. At the end of every prompt report: (1) what changed and which files, (2) screenshots at 360 / 768 / 1440 px in light and dark, (3) any performance or accessibility trade-off, (4) any deviation from the brief in one line. Do not declare done until the acceptance criteria pass.
+4 · The Compact Directive (small context windows)
+You are a principal designer + creative technologist (Awwwards SOTD level) and a staff front-end engineer. Project: Folio, an encyclopedia where every sentence carries a receipt (React 19, TS, Vite, Tailwind 4, motion, Express). Logic is finished: do NOT modify server.ts, src/services/*, or existing src/utils/* behavior. You own design, motion and experience only.
+Concept: The Proof Sheet. Receipts = galley slips; verified = STET stamp; disagreement = AU? flag with two plates out of register; depth changelog = proofreader's marks; loading = press run; page transition = two-pass print wipe. Loud at the door (Home, transitions), quiet in the room (Article).
+Rules: no mock data; never block reading on animation/AI; every animation interruptible, compositor-only, with a real reduced-motion equivalent; WCAG 2.2 AA both themes; tokens only in CSS vars (no hex in components); hard-edged plates (ink border + 3px offset orange plate), no soft shadows, no gradients except grain/duotone; orange is graphic-only, use --plate-ink for accent text. Fonts: Bricolage Grotesque (display/UI), Newsreader (reading), JetBrains Mono (meta). Palette: paper #F3ECDC, ink #15120E, plate #F08A2C, plate-ink #9A4204, tan #E3D8C3, clay #A33720, sage #2C5D2A; dark paper #14100B, ink #F2E8D5, plate #F2A04E.
+After each task run lint + test + build and report changes, screenshots (360/768/1440, light/dark), trade-offs.
+5 · The prompts
+Each prompt below is one code block. Paste the whole block. They are written to the builder in the second person and name the real files in your repo.
+Prompt 01 — Foundation: one design system, no dead code
+TASK 01 — FOUNDATION: ONE DESIGN SYSTEM, NO DEAD CODE
+
+Goal: replace the two competing design systems with a single source of truth, install the new tokens and fonts, and delete dead code. Layout and behavior stay identical; the look changes only through the new palette, type and a warm dark mode.
+
+Do this in order:
+
+1. TOKENS IN CSS. In src/index.css replace the :root / [data-theme="light"] and [data-theme="dark"] blocks with the 'Proof Paper' and 'Night Press' tokens from the Master Directive. During migration keep the old names working as aliases (--cream -> var(--paper), --cream-2 -> var(--paper-2), --cream-3 -> var(--paper-3), --orange -> var(--plate), --orange-ink -> var(--plate-ink)), migrate usages file by file, then delete the aliases at the end of this task. Add: --on-plate; a spacing scale --space-1..8 on a 4px grid; radii (--r-0: 0, --r-1: 2px, --r-2: 6px, --r-pill: 999px); motion tokens (the three eases and durations 120/200/320/520/800/1200ms from the Master Directive); a z-index scale (content 0, rail 10, header 20, sheet 30, curtain 40, cursor 50, grain 60).
+
+2. TOKENS IN TS. Rewrite src/design-system/tokens.ts so it mirrors the CSS variables (names, light and dark values, type scale, motion tokens) and keeps the contrast helpers (getContrastRatio and friends). Delete the obsolete PALETTE, TYPOGRAPHY_TOKENS and BUTTON_SHADOW_TOKENS (Anton, 4px orange text-shadow).
+
+3. TESTS. Rewrite src/design-system/tokens.test.ts with node:test to enforce the new system: (a) both themes define every token; (b) every text/background pair used in the product (ink, ink-2, ink-3, plate-ink, clay, sage on paper, paper-2, paper-3 and tan) is >= 4.5:1 in both themes, computed with getContrastRatio including alpha compositing; (c) --on-plate on --plate is >= 4.5:1 in both themes; (d) --plate is never used as a text colour: scan src/**/*.tsx and fail on 'text-[var(--plate)]' or 'color: var(--plate)'; (e) no hex literals in src/components/** (keep an explicit allowlist only for SVG illustration files you name).
+
+4. DEAD CODE. Delete src/components/ds/SceneVisual.tsx and HOME_SCENES / SceneVisualKind from src/design-system/scenes.ts (keep HOME_HERO_COPY). Update scenes.test.ts.
+
+5. FONTS. Install @fontsource-variable/bricolage-grotesque, @fontsource-variable/newsreader and @fontsource/jetbrains-mono. Import only the axes and weights used (Bricolage: wght + wdth + opsz; Newsreader: wght + opsz, roman + italic; JetBrains Mono 400/500/600). Remove the Google Fonts <link> and preconnects from index.html. Preload the two critical woff2 files (Bricolage and Newsreader roman). Add fallback @font-face rules with size-adjust / ascent-override so the swap causes zero layout shift. Define --font-display, --font-serif, --font-ui, --font-mono and update .ds-headline, .ds-section-heading, .ds-drop-cap, .ds-article-prose and .ds-receipt-prose to the new faces. The default display cut is font-variation-settings: "wdth" 75, "wght" 800.
+
+6. HEX PURGE. Replace every hex literal in components (SpecimensPage has 16; also ReaderControls, NotebookPage, HomePage, ComparePage, AskPage, ArticlePage) with tokens. Update index.html's theme-color values and the pre-paint theme script to the new paper colours.
+
+7. FOCUS. One global :focus-visible style: 2px solid var(--ink), 3px offset, plus a 2px outer ring in var(--plate). (The plate alone is only ~2.1:1 on paper; ink guarantees 3:1.)
+
+Acceptance: lint, test and build pass; zero hex literals outside tokens and named illustrations; zero references to Fraunces, Plus Jakarta Sans or fonts.googleapis.com; both themes render with the new warm palette (dark is warm brown-black, not grey); CLS < 0.05 on Home and on one article; screenshots of Home, an article and Ask in both themes.
+Prompt 02 — The print material system
+TASK 02 — THE PRINT MATERIAL SYSTEM (RESTYLE EVERY PRIMITIVE)
+
+Goal: restore a hard-edged, tactile print identity across every primitive so all later screens inherit it. Work in src/index.css and src/components/ds/*. No behavior changes.
+
+1. THE PLATE. Any raised element gets a 1.5px var(--ink) border and a second layer in var(--plate) offset by var(--plate-offset: 3px). Implement the plate as a ::after pseudo-element (inset 0, translated by the offset, z-index -1, background var(--plate)), NOT as box-shadow, so hover and press animate transform only and never repaint. States: rest = offset 3px; hover = element moves (-1px,-1px) and the plate offset grows to 5px; active = element moves (3px,3px) and the plate collapses to 0 (the key presses into the paper); disabled = no plate, ink-3 border. Duration var(--d-120), ease var(--ease-press).
+
+2. BUTTONS. PillButton, .ds-pill-button, .ds-pill-sm: keep the outlined pill silhouette (radius var(--r-pill)), 1.5px ink border, paper-2 fill, Bricolage 600 13px, the plate mechanism above. Add a 'primary' variant: ink fill, paper text, orange plate. Minimum height 40px (32px for -sm, with a 44px hit area via padding or ::before).
+
+3. CARDS. .ds-card-riso and .ds-study-plate: radius var(--r-1), 1.5px ink border, plate mechanism, paper-2 fill. Remove every soft blurred shadow (--surface-shadow, --pill-shadow and their hover variants) and delete those variables at the end.
+
+4. INPUTS. .ds-search-shell becomes the 'typesetting stick': paper-3 fill, 2px ink border, 4px plate. Focus: the plate grows to 6px and the border to 2.5px. The caret is a 2px var(--plate-ink) bar (caret-color); placeholder is JetBrains Mono 13px in ink-3. No glow rings.
+
+5. RULES. .ds-ink-rule: a 2px ink line with a 1px var(--plate) ghost line 3px below it.
+
+6. NEW PRIMITIVES in src/components/ds/:
+- Stamp.tsx: <Stamp kind="stet" | "verified" | "query" />. SVG rubber stamp: double-ruled rounded rectangle, the word set in Bricolage 800 caps with 0.12em tracking, rotated between -4deg and -2deg (seeded per id), edges roughened with feTurbulence + feDisplacementMap (scale ~1.6) on this small element only. stet and verified use var(--sage); query uses var(--clay). Prop animate: stamp-down (scale 1.5 -> 1, opacity 0 -> 1, 140ms ease-press) plus a one-shot ink-spread ring. Always carries real text for screen readers.
+- QueryFlag.tsx: the 'AU?' margin flag: a clay pennant, 24px tall, mono '?' and label.
+- PressRun.tsx: the loading indicator: a 2px ink line over a tan track with a 12x12 ink 'roller' block sweeping left to right (1.2s, ease-inout, looping) and a mono caption prop (e.g. 'Setting type…'). Reduced motion: a static line with the caption and a three-step indicator that advances every 600ms (no movement).
+- PlateMark: extend with crop marks and a registration target. Use at most once per view.
+
+7. GRAIN. Replace the live full-viewport feTurbulence in PaperGrain.tsx with a pre-rendered tileable 256x256 noise (generate once at build into public/, or once on a canvas at startup and use as a data URL) on a fixed pointer-events:none layer. Light: opacity .05, multiply. Dark: .035, screen. Measure scroll frame rate before and after in the Performance panel at 4x CPU throttle; keep whichever is smoother and put the numbers in your report. @media (prefers-contrast: more): grain off.
+
+8. DUOTONE. Rework .ds-duotone-frame and DuotoneFigure: grayscale image mapped ink -> paper through one shared SVG duotone filter (feComponentTransfer), a misregistered plate-orange copy offset 4px at 35% opacity (pseudo-element), grain on top, and the existing 'view original' toggle cross-fading to full colour in 200ms. Aspect ratio reserved, zero CLS.
+
+9. Update the /specimens route so it shows every primitive in both themes with hover and press states (the full rebuild is Task 09).
+
+Acceptance: no soft shadows remain; buttons physically press; hover and press animate transform only; Stamp, QueryFlag and PressRun exist and appear in Specimens; contrast tests green; reduced motion respected; screenshots of Specimens in both themes.
+Prompt 03 — The motion engine
+TASK 03 — THE MOTION ENGINE (ONE VOCABULARY, ONE BUDGET)
+
+Goal: build the shared motion layer every later task uses, so the whole site moves with one voice and stays at 60fps. Create src/motion/. Use the existing motion package (keep LazyMotion with domAnimation; load domMax lazily only where drag/layout is needed).
+
+1. src/motion/tokens.ts: durations (ms and s), easings (as motion arrays and CSS strings, matching the CSS variables), springs: snap { stiffness 420, damping 34 }, settle { 260, 30 }, pour { stiffness 120, damping 16, mass 1.2 }, soft { 90, 20 }.
+
+2. Hooks: useMotionOk() (false when prefers-reduced-motion or navigator.connection.saveData); useScrollProgress(ref, offsets) (prefer CSS animation-timeline where @supports, otherwise motion's useScroll); useInViewOnce(ref, margin); usePointerFine() (pointer: fine and hover: hover); useMagnetic(ref, { radius: 90, max: 8 }); useScrollVelocity(); all SSR-safe and cleaned up on unmount.
+
+3. Components: SplitText (as, mode 'chars' | 'words' | 'lines', stagger, mask; parent gets aria-label and children aria-hidden; recompute lines on resize with a debounce); Reveal with variants rise (24px + opacity), unmask (clip-path inset(100% 0 0 0) -> inset(0)), typeset (characters arrive with +-1px baseline jitter) and underline (scaleX); Stagger that delays by semantic group, not array index.
+
+4. SmoothScroll: a Lenis provider (lerp 0.1, wheelMultiplier 0.9) mounted ONLY on Home and /specimens. Disabled on touch, under reduced motion, and while focus is in an input or textarea. Article, Ask, Compare, Notebook keep native scroll (find-in-page, anchors and reading must stay native). Programmatic scrolls go through lenis.scrollTo while it is active. Destroy on route change.
+
+5. Reduced-motion policy. Create docs/MOTION.md containing a table of every animation in the product: name, trigger, duration, easing, properties animated, and its reduced-motion equivalent. Policy: reduced = no parallax, no pinning, no loops, no scroll-scrubbing; state changes are instant or a 120ms opacity-only fade. Replace the blanket 'animation-duration: 0.01ms !important' rule in index.css with targeted reduced equivalents.
+
+6. Performance guardrails: a dev-only <FpsMeter/> toggled by ?fps=1; a helper that sets will-change only for the duration of an animation; a node:test that fails if motion props animate boxShadow, width, height, top or left anywhere in src/components.
+
+7. Migrate the existing motion users (Headline, RevealSection, TiltStartCard, TopicMarquee, LineArtHero) onto these primitives without changing their look yet (Task 05 redesigns Home). Remove TiltStartCard's boxShadow animation. Remove LineArtHero's infinite bobbing.
+
+Acceptance: docs/MOTION.md lists every animation; the guard test passes; Lenis exists only on Home and Specimens; with reduced motion on, nothing loops, pins or parallaxes; lint, test and build pass.
+Prompt 04 — The press pass: transitions and shared elements
+TASK 04 — THE PRESS PASS: PAGE TRANSITIONS AND SHARED ELEMENTS
+
+Goal: every navigation feels like pulling a sheet from a press, and Home -> Article is a true shared-element morph. Files: src/App.tsx (navigateToHref, runWithOptionalViewTransition), new src/motion/viewTransitions.ts, new src/components/ds/PressCurtain.tsx, src/index.css, and the elements that carry names. Today no element has a view-transition-name, so every route change is the browser's default cross-fade.
+
+1. Replace runWithOptionalViewTransition with navigateWithTransition(kind, update): kind is 'press' (default forward navigation), 'fade' (popstate / back-forward) or 'none' (reduced motion, save-data, hidden document). Use document.startViewTransition where available and pass transition types when supported (feature-detect; fall back to startViewTransition(update)). Provide a motion-driven fallback for browsers without the API using the same PressCurtain.
+
+2. The two-pass print wipe. On the root transition (::view-transition-old(root) / ::view-transition-new(root)), gated by :active-view-transition-type(press) inside an @supports guard: pass 1, an ink layer (var(--ink)) sweeps in from the right edge (clip-path inset(0 0 0 100%) -> inset(0)) in var(--d-320) with --ease-press; pass 2, an orange layer (var(--plate)) follows 60ms later and settles 3px off-register; both then exit in the same direction in var(--d-320), revealing the new route. Total under 700ms. Implement the layers as a fixed element owned by PressCurtain so the fallback looks identical.
+
+3. NEVER DELAY DATA. Start the route's data fetch the instant of the click; the curtain exists to cover latency, not add it. If content is ready early, do not wait. Hard cap: the route swap happens within 350ms of the click.
+
+4. SHARED ELEMENTS. Write viewTransitionNameFor(kind: 'title' | 'hero' | 'card', id) returning valid unique names. Only one element per document state may hold a name, so: set it inline on the clicked source element immediately before starting the transition, and clear it in .finished (also on error and skip). Targets: (a) Home hero search shell / title -> Article <h1>; (b) Home 'Index' rows, On This Day entries and Search results -> the Article's lead image and title; (c) Article -> Notebook / Ask / Compare: the masthead wordmark keeps its own name while the rest wipes. The Article <h1> and lead image set their names on mount.
+
+5. CSS per pair: ::view-transition-group(folio-title) uses var(--d-520) with --ease-out; keep image-pair isolation; text morphs by cross-fading old and new with mix-blend-mode: normal so there is no ghosting.
+
+6. PREFETCH. On pointerenter or focus of any internal article link for >= 120ms (and on touchstart) call a new prefetchArticle(title): dynamic-import the ArticlePage chunk and warm the existing Wikipedia summary/parse caches through the existing services. No new endpoints. Cancel on pointerleave.
+
+7. GUARDS. A second navigation mid-transition calls skipTransition() on the first. Back/forward uses 'fade' (120ms, opacity only). After the swap, move focus to the new route's <h1> (tabindex -1), announce the page title in a polite live region, update document.title, and reset scroll to top unless there is a #hash or noteId.
+
+8. prefers-reduced-motion: reduce -> kind 'none': instant swap, focus management still applied.
+
+Acceptance: Home -> Article morphs the title in under 520ms; no stuck view-transition-name after rapid clicking (verify with document.getAnimations() and by querying for leftover inline names); back button works; 60fps in the Performance panel; the swap never waits on the curtain; the fallback curtain works with the API disabled; reduced motion = instant.
+Prompt 05 — Home: The Press Run (the cinematic one)
+TASK 05 — HOME: THE PRESS RUN
+
+Goal: rebuild the Home page so a first-time visitor understands the thesis in under 8 seconds and remembers the scroll afterwards. This is the 'loud at the door' screen: it gets the most ambitious motion in the product. Split src/components/HomePage.tsx into src/components/home/{Masthead, Hero, ProofSheet, ThreePulls, Manifesto, EntryIndex, AlmanacTape, Footer}.tsx. KEEP every existing data effect and callback exactly as they are: On This Day (fetchOnThisDayEntries), the live proof (fetchWikipediaOutcome + fetchWikipediaReceipts), the Ask routing for queries ending in '?', notesCount, the command palette trigger. Remove the lamp LineArtHero and the 'Plate 01' study card. Use Reveal / SplitText / the motion tokens from Task 03 and the shared-element names from Task 04. Widen the layout: content max-width 1280px, hero and statement bands full-bleed.
+
+0. FIRST-VISIT WARM-UP (optional, tasteful). Once per session (sessionStorage), 1.1s max: the Folio mark inks in on paper, the PressCurtain lifts to reveal the hero. Any key or click skips it. Never blocks LCP: the hero is already in the DOM underneath. Skipped on deep links, reduced motion and save-data.
+
+1. MASTHEAD. 56px, transparent over the hero. Wordmark + F mark left; Ask / Compare / Notebook centre; theme toggle, a mono '⌘K' pill and the PWA install button right. Hides on scroll down and returns on scroll up (transform only). This view's ONE paper detail: registration ticks in the masthead corners.
+
+2. HERO (100svh).
+- Headline 'Ask anything.' in Bricolage Grotesque at clamp(64px, 15vw, 224px), wdth 75 / wght 800, line-height .86. On load, SplitText 'typeset' (28ms per character, masked). An orange plate copy of the headline sits behind it, starts offset (16px,16px) and eases to (4px,4px) after the ink lands: the misregistration intro.
+- Variable-font cursor response (pointer: fine only): characters within 160px of the cursor ease from wght 800 / wdth 75 toward wght 520 / wdth 92. One pointermove handler writes CSS variables; never one listener per character; cap at 40 animated glyphs. Disabled on touch and reduced motion.
+- The search field is the typesetting stick: full width, 72px tall, mono placeholder that types through 3 REAL example questions (taken from the live On This Day / suggestion data), 3 cycles then rests. Each keystroke gives the glyph a 1px letterpress 'kick' (60ms). On submit the typed query lifts and becomes the shared-element title (Task 04). Keep the existing SearchBar suggestions logic, listbox semantics and keyboard behavior.
+- Under it, replace the 42s time-based marquee with TWO rows of real topic chips that move with scroll velocity, in opposite directions, and rest when the user is not scrolling.
+- Right side / below on mobile: the live ProofSheet (section 3).
+- Scroll cue: a vertical ruler tick with a mono 'SCROLL' label whose tick fills as you scroll the hero.
+
+3. PROOFSHEET (the thesis, above the fold). A sheet of paper tilted -2deg containing one REAL cited sentence from the live-proof article (same data as today). After 1.6s the citation mark '[n]' pulses once and the galley slip tears out to the right with an orange thread drawing from the mark to the slip's notch (the same component and animation as the Article, Task 06/08). Clicking the mark toggles the slip. Loading: PressRun with 'Pulling a proof…'. If the fetch fails: a designed empty sheet that says so plainly with a Retry button. No placeholder sentence, ever.
+
+4. THE THREE PULLS (pinned scroll-story, 300svh track, sticky 100svh stage). One real article paragraph on a sheet; scroll scrubs it through three acts. Keep the text DOM stable (do not rebuild per frame); drive state with transforms and opacity from scroll progress.
+- Act I 'Read it your way': the Depth Jug (large, 220px) pours. COST SAFETY: the Home page must never trigger a fresh AI rewrite for a visitor. Use a rewrite only if an existing cached-only path returns one without generating; otherwise show the real Standard text with the jug pouring and a 'Try Simple and Expert on any article' button, and flag the need for a cache-only endpoint in your report (do not edit server.ts).
+- Act II 'See where it came from': the real sentences get their [n] marks one by one; slips tear into a right rail; one slip turns over to show a STET stamp (use the real data of a source that exists; never invent a verification).
+- Act III 'Follow the thread': entity words in the paragraph underline in orange, thread lines draw between three of them, and a stack of three peek slips builds (use the existing Wikipedia summary service for the summaries, not an AI endpoint).
+- Under 900px wide, or with reduced motion: no pin. The three acts become three stacked panels (horizontal snap cards on mobile) holding the same real content. All text is in the DOM in reading order for screen readers. Add a visible 'Skip the story' link.
+
+5. MANIFESTO BAND. Full-bleed, ink background. One statement in display type at clamp(40px, 7vw, 112px): 'Wikipedia buries its sources. AI hides them. Folio prints them in the margin.' Word-by-word scroll reveal (colour moves from ink-3 to paper as each word crosses the viewport centre; CSS animation-timeline where supported, motion fallback). Reduced motion: all words fully visible.
+
+6. ENTRY INDEX (replaces the four equal cards). Four large typographic rows: mono orange numeral 01–04, title in display at clamp(40px, 7vw, 104px), a one-line serif-italic description at right, and an arrow that slides on hover. Hover or focus a row: the others dim to 35% and a live lead image of that row's article (Wikipedia thumbnail, duotone) follows the cursor with spring lag and a slight rotation (pointer: fine). Touch: a row expands as an accordion with the image inside. Each row launches the same working flow as today (Photosynthesis in Simple, Ada Lovelace, the Compare route, Climate change) and sets the shared-element name from Task 04.
+
+7. ALMANAC TAPE. Today's date oversized in display type (computed from the real date). Below, a horizontally draggable, momentum-scrolling strip of real On This Day events with huge outlined year numerals (1.5px ink stroke, filling with plate orange on hover/focus). Arrow keys scrub; drag works with mouse and touch; a ruler of ticks underneath tracks position. Load domMax lazily for drag.
+
+8. FOOTER / COLOPHON. Oversized 'FOLIO' wordmark clipped by the bottom edge of the page, its weight easing from 500 to 800 as the footer enters. Colophon line: 'Printed from the open web · Wikipedia + Wikidata · Edition No. {day of year}, {weekday} {date}' computed from the real date. Keep navigation links. The theme toggle is labelled 'Day press / Night press'.
+
+Acceptance: the thesis is clear without scrolling; the live ProofSheet shows a real sentence and a working slip; all three acts use real content and degrade to static panels with reduced motion; no ambient loops except the one-shot cycles described; hero LCP < 1.8s; scroll stays >= 55fps at 4x CPU throttle; works at 360 / 768 / 1440 in both themes; lint, test and build pass; screenshots of each section in both themes plus a 20-second screen recording script of the scroll.
+Prompt 06 — Article: The Reading Room (quiet, but crafted)
+TASK 06 — THE ARTICLE: THE READING ROOM
+
+Goal: make the article the most pleasant long read on the web while giving it one signature piece of craft. 'Quiet in the room': nothing here moves unless the reader acts or scrolls to it. Files: src/components/ArticlePage.tsx and src/components/ds/{ArticleSpine, ArticleSectionsNav, ReaderControls, ReadingProgressBar, ReceiptRail, DuotoneFigure, KeyFactsTable, TimelinePanel}.tsx, src/index.css.
+
+0. SAFE DECOMPOSITION FIRST (no behavior change). ArticlePage.tsx is 2,406 lines with ~87 hook call sites. Extract presentational pieces ONLY: ArticleHeader, ArticleBody (paragraph/sentence rendering), ArticleBlocks (key facts, timeline, figures), ReaderChrome (header + controls). All state, effects and handlers STAY in ArticlePage and flow down as props. Run lint, tests and a manual receipt/depth/entity smoke test after each extraction. If any extraction risks behavior, stop and explain.
+
+1. HEADER LOCKUP. Title in Bricolage at clamp(48px, 9vw, 144px), wdth 75 / wght 800, with the orange plate copy offset 4px (this is one of the three places the display plate is used). Mono meta row: Wikidata QID, last revised, section count. Next to the title, a 'Contested' badge (Stamp kind='query') appears only when verified conflicts exist.
+
+2. THE PROVENANCE BARCODE (the signature). Under the title, a full-width strip with one thin tick per sentence of the article: ink = has a receipt; hollow = no receipt; clay = inside a verified conflict; sage = a source the reader verified this session. Data comes ONLY from the existing parsed receipts and conflict/verification state. Caption in mono: '38 of 51 sentences sourced' (computed). Hover a tick: tooltip with the sentence start. Click: scroll to it and light it. Keyboard: arrow keys move between ticks. It must be exact, never decorative.
+
+3. LEAD IMAGE. Full-bleed duotone figure with misregistered plate, parallax of at most 24px (the only parallax in the article, off under reduced motion), caption and licence in mono, 'View original' toggle, reserved aspect ratio. It carries the shared-element name from Task 04.
+
+4. GRID AND CHROME DIET. 12-column grid. Spine 220px sticky left; body 66ch; rail 360px right; generous gutters at >= 1440. 1024–1279: the rail becomes an overlay drawer. <= 768: single column. The header collapses to 44px and hides on scroll down. Merge ReaderControls into one 'Aa' popover (font, size, leading, theme, focus). Remove the free-floating fixed top-right controls. Focus mode (F) slides all chrome out in 320ms and widens the measure to 72ch; the reader can exit with F or Esc.
+
+5. TYPOGRAPHY. Newsreader body 19.5px / 1.68 at 66ch, optical sizing on, hanging punctuation, text-wrap: pretty on paragraphs and balance on headings, true small caps for abbreviations, old-style figures in prose and tabular figures in tables. Lead paragraph 21.5px / 1.56 with a 4-line Bricolage drop cap in --plate-ink. Section openers: mono eyebrow '02 / ORIGINS' in --plate-ink above an H2 in Newsreader 600 at 30px. PULL QUOTE: only if one sentence in the article has 3 or more receipts, set the one with the most as a margin pull quote in Newsreader italic 28px. Derived from real data, never generated, never fabricated.
+
+6. RECEIPT MARKS AND THE THREAD. Marks are tiny letterpress superscripts (mono 10.5px, --plate-ink, 1px plate underline) with a 24x24 hit area. Hover: the sentence's plate underline wipes in left to right (160ms). Click: the slip flies from the mark's rect into the rail (FLIP, settle spring) and a 1.5px orange SVG thread draws from the mark to the slip's notch (pathLength 0 -> 1 in 240ms), then rests at 35% opacity while the slip is focused. Recompute on scroll and resize with rAF; hide below 1280px. Page scroll never jumps. Esc closes the top slip and returns focus to its mark.
+
+7. SPINE AS RULER. Replace the top progress bar with a vertical ruler: a tick per section, a plate marker that glides to the active section, the mini Depth Jug docked below, and the conflicts counter. Reading time left in mono. No top bar.
+
+8. LOADING. 'Setting type…': the real title appears instantly from the route (shared element), tan ghost lines are 'typeset' left to right with the PressRun sheen. Never a spinner.
+
+9. QUIET RULES. Only these may animate in the article: the lead image parallax, section H2 unmask (once, 360ms), the thread, slips, the jug, focus-mode slide, the ruler marker. Nothing else loops, floats or reveals.
+
+Acceptance: reading 3,000 words feels calm; the barcode is accurate on Photosynthesis, Ada Lovelace and Climate change; receipts open in < 100ms with the FLIP and thread; zero CLS; rail never overlaps text on desktop; focus mode works; keyboard map (/, ⌘K, F, D, E, Esc, ?) still works; lint, test and build pass; screenshots at 360 / 768 / 1440 in both themes.
+Prompt 07 — The Depth Jug as a hero instrument
+TASK 07 — THE DEPTH JUG: FROM CONTROL TO INSTRUMENT
+
+Goal: the jug is Folio's most distinctive object. Make it feel physical, make depth changes feel like pouring, and make the AI's edits visible as proofreader's marks. Files: src/components/ds/DepthJugControl.tsx, src/components/ds/DiffBlock.tsx, src/components/ds/ArticleSpine.tsx and the paragraph rendering extracted in Task 06. Keep every existing prop, the radiogroup semantics, getDepthFillRatio, computeRewriteDiff and the rewrite pipeline untouched.
+
+1. REDRAW. Bigger: 96x140 in the spine, 220px on Home (Task 05). Layered SVG: vessel with a 2px ink outline, tan fill and a misregistered orange plate offset behind it (use the plate mechanism, not a shadow); a liquid body with two wave layers; foam highlights; three engraved detent marks labelled SIMPLE / STANDARD / EXPERT in mono. Clay-grain texture on the vessel only (small element, so the SVG filter is cheap).
+
+2. PHYSICS. The liquid level is a spring (settle spring for small moves, pour spring for large ones). Wave amplitude is derived from the level's velocity (useVelocity), decaying to a calm 1.5px idle swell. The whole jug tilts +-6deg toward the pour direction and settles. Retargeting mid-pour is smooth and interruptible: no queued animations, no restarts.
+
+3. INPUT. Click anywhere on the jug cycles Simple -> Standard -> Expert. Vertical drag sets the level with magnetic snapping to the three detents. Keyboard: arrow keys and Home/End within the radiogroup, D cycles depth globally. On supporting phones call navigator.vibrate(8) on each detent. Optional sound: one 120ms 'glug' (< 8kB, preloaded, default OFF, toggled from the command palette). Never autoplay.
+
+4. WHILE THE AI WORKS. The article stays fully readable. The liquid 'simmers' (six tiny bubbles rising on transform/opacity, looping) and the caption reads 'Pouring full edition…'. No spinner and no skeleton over text. A visible Pause control stops the simmer (WCAG 2.2.2). On failure the level springs back and the existing retry affordance appears.
+
+5. TEXT TRANSITION. When rewritten text arrives, only the sentences currently in the viewport animate (IntersectionObserver): per-sentence cross-dissolve, 18ms stagger, 220ms. Changed words show proofreader's marks for 1.6s: old words struck through in clay with a caret insert mark and the new words in sage, then everything settles to clean text. Offscreen sentences swap instantly. Receipts (refIds) and sticky-note anchors must survive the swap exactly as today.
+
+6. THE CHANGELOG, REDESIGNED (DiffBlock). Rename to 'Proof corrections'. Each entry is a numbered correction with a deleatur glyph in the margin, the struck original in clay and the new text in sage, and the receipt count kept. Footer line: 'N of M sentences adapted'. Clicking an entry scrolls to the sentence and lights it.
+
+7. SOURCE WORDING. The toggle becomes press-and-hold peek: holding S (or press-and-hold on the button) shows the original text instantly with a faint sepia tint; releasing returns. A normal click keeps the existing latch behavior.
+
+8. MINI JUG. When the spine is hidden (focus mode, tablet, mobile) the jug docks as a 56px floating action button, bottom-left, safe-area aware, opening a compact three-detent sheet.
+
+Acceptance: changing depth three times quickly never shows an unreadable state and never queues; 60fps at 4x CPU throttle; reduced motion = instant level change + 120ms fade, no simmer, no tilt; failed rewrite leaves the original fully readable; the radiogroup is fully keyboard and screen-reader operable; lint, test and build pass.
+Prompt 08 — The proofing marks: slips, queries, entities, notes
+TASK 08 — THE PROOFING MARKS: RECEIPTS, CONFLICTS, ENTITY PEEK, STICKY NOTES
+
+Goal: turn the four trust and research surfaces into one coherent proofing world. Files: src/components/ds/{ReceiptStub, ReceiptRail, SourceTierMeter, ConflictCard, EntityPeekPanel, StickyNoteCard, StickyNotesDrawer}.tsx and the inline sentence rendering. Do not change verification, disagreement, peek or note logic.
+
+1. RECEIPT -> GALLEY SLIP. Restyle ReceiptStub as a galley slip: perforated top (existing), side notches, a mono header 'SLIP 12 · PEER-REVIEWED'. Stance badge: SUPPORTS = a STET stamp (sage), CONTRADICTS = a QueryFlag (clay), CITES = plain mono label. The quoted sentence is set in Newsreader italic with a plate highlight. 'Verified: the source states—' shows the real quoted passage in an inset with the matched words marked in plate orange; the match score becomes five ink dots. When verification succeeds the stamp thumps down (scale 1.5 -> 1, 140ms) with a 2px shake of the slip only. If verification is inconclusive say so plainly, with no stamp.
+
+2. THE STACK. Slips stack in the rail, newest on top. Older slips compress to 56px header strips with their edges visible, like a stack of slips. Click a strip to expand it. Esc closes the top slip and returns focus to its mark. The slip arrives with a FLIP from the clicked mark's rectangle (settle spring, 320ms), and the orange thread from Task 06 connects them. 'All sources' lists every reference with the tier filter as ledger-style index tabs.
+
+3. CONFLICTS -> TWO PLATES. ConflictCard shows the two claims printed in black and orange on one sheet, deliberately out of register by 6px, with mix-blend-mode: multiply where they overlap so the disagreement is visible at a glance. A clay QueryFlag reads 'AU? Sources disagree'. Expanding (height spring, 280ms) slides the two claims apart into two labelled columns, each with its citation and a link to its slip. Keep the rule: only verified conflicts render; the pending state still reads 'Checking other references…' with PressRun.
+
+4. ENTITY CHIPS AND THE TRAIL. Entity links get a 1.5px plate underline (3px offset); hover fills the word with a plate highlight sweeping left to right (clip-path, 160ms). Opening an entity slides a peek panel in from the right and dims the article to 55%. Opening a second entity collapses the first into a labelled vertical tab on the right edge, so five hops are five tabs; click a tab to restore it. A mono breadcrumb tops the panel ('Ada Lovelace > Charles Babbage > Analytical Engine'). The article's scroll position and open slips are preserved at every hop.
+
+5. STICKY NOTES -> MARGIN NOTES. Notes are taped paper slips (small SVG tape, colour by type: important = plate tape, question = clay '?' flag, insight = sage star) with their existing tilt. Creating a note: the slip 'sticks' with a squash (scaleY .94 -> 1, 160ms). Selected text gets a marker-pen highlight that swipes in (background-size 0 -> 100%, 220ms). The selection toolbar becomes a small 'proofreader's toolbar' with note and highlight icons. Drag to reorder notes in the rail with spring settle.
+
+6. TOUCH. Under 768px slips and notes open as bottom sheets (see Task 11).
+
+Acceptance: a reader can open, verify and close a slip with the keyboard alone; five entity hops work and every tab restores correctly; no logic files changed; all slips, flags and stamps have text alternatives; reduced motion = no FLIP, no shake, no sweep (instant states, 120ms fades); lint, test and build pass; screenshots of a stacked rail, an expanded conflict and a five-hop trail in both themes.
+Prompt 09 — The secondary pages
+TASK 09 — ASK, COMPARE, NOTEBOOK, SEARCH, SPECIMENS, ERRORS
+
+Goal: bring every non-article route up to the same standard so the product feels like one world. Files: src/components/{AskPage, ComparePage, NotebookPage, SearchResultsPage, SpecimensPage, ErrorBoundary}.tsx. Logic stays as is. Be honest about what the data supports (notes below).
+
+1. ASK = THE GALLEY. The question is set as a display headline. The existing endpoint returns the whole answer at once (answerSentences with refIds, plus an answerable flag), so do NOT pretend it streams: while waiting show PressRun with 'Pulling a proof…'; when it arrives, stage the reveal one sentence at a time (90ms apart, skippable with any key), each sentence followed by its [n] marks, with the slips attaching in the rail. If answerable is false, show a QueryFlag 'AU? No verified answer' with the plain message and the nearest articles. Never show an answer sentence without its receipt.
+
+2. COMPARE = TWO INKS. Today the page loads two articles side by side with no claim alignment (the home-page card copy about aligning claims overclaims; either fix the copy or build the real thing below). Build only what the data supports: article A is printed in ink, article B in plate orange. A 'Register' slider overlays the two columns so that overlapping content mixes to a darker brown. Draw SVG threads (curved paths, plate colour) between (a) Wikidata key-fact rows that share the same propertyId, and (b) references that are cited by BOTH articles (same URL or same domain). Hovering a thread highlights both ends and opens both slips. Mobile: tabs A | B | Shared. No invented 'agreements'.
+
+3. NOTEBOOK = THE DESK. A paper desk surface (grain on, plate-ruled margins). Notes are slips in a masonry layout with their tilt; drag to rearrange and persist the order locally (new localStorage key; do not change the existing note schema). Tag and collection filters become ledger index tabs. Search highlights matches. Keep Markdown and JSON export; add a print layout that renders the notebook as a proof with footnotes. Empty state: a blank desk with one instruction slip ('Select any sentence in an article to pin a note') that is clearly a hint and not a fake note.
+
+4. SEARCH RESULTS = INDEX ENTRIES. Rows with the title in display type, the Wikipedia description in serif and a small duotone thumbnail (fetch lazily for visible rows via the existing summary service if hits lack one). j/k or arrow navigation, Enter opens, hover or focus previews the first sentence and the receipt count. Each row sets the shared-element name from Task 04.
+
+5. ERRORS, EMPTY AND OFFLINE STATES. Three small SVG 'press jam' illustrations (crumpled sheet, ink spill, empty tray) in plate and ink only. Copy is dry, brief and gives a next action. Not found = 'Did you mean' chips. Offline: 'Set in lead — reading from your archive' listing the articles cached by the service worker. The ErrorBoundary recovery state uses the same system with a Reload button.
+
+6. SPECIMENS = LIVING BRAND GUIDELINES. Rebuild /specimens as the design system's showcase: Inks (swatches with live contrast numbers from tokens.ts), Type (variable axis playground: sliders for wght/wdth/opsz on a live headline), Plates (cards, buttons, inputs in every state), Marks (Stamp, QueryFlag, slips, the barcode), Motion (every easing and spring as a replayable demo, from docs/MOTION.md), Components. Each section has a copy-paste snippet. This page doubles as the awards 'design system' evidence.
+
+Acceptance: every route uses the same tokens, plates, type and motion vocabulary; Ask never shows an unreceipted sentence; Compare draws only real shared keys and sources; Notebook order persists across reloads without changing the note schema; error and offline states exist and are reachable; lint, test and build pass; screenshots of each route in both themes at 360 and 1440.
+Prompt 10 — Brand moments and micro-craft
+TASK 10 — BRAND MOMENTS AND MICRO-CRAFT
+
+Goal: the small things judges screenshot. Everything here is additive, optional and respects reduced motion. This task has ONE sanctioned exception to the do-not-touch rule: the /api/og/:slug route in server.ts (item 7).
+
+1. CURSOR ACCENT (pointer: fine only). Keep the native cursor visible always. Add a small ink dot (8px) and a 28px ring that follows with a soft spring. The ring changes label by context: over a receipt mark 'OPEN', over a draggable 'DRAG', over a lead image 'ORIGINAL', over the Almanac 'DRAG'. pointer-events: none, hidden while typing in inputs, off under reduced motion. Never replace or hide the system cursor.
+
+2. SELECTION AND TEXT DETAILS. ::selection = plate background with --on-plate text. Typographic polish across the product: real quotes and dashes, hanging punctuation, text-wrap balance/pretty, tabular numerals for data, old-style numerals in prose, small caps for abbreviations, no widows on headings.
+
+3. LIVING TAB. The document title and favicon respond to state: while a rewrite runs the title reads 'Pouring… — Folio' and the favicon is a tiny jug SVG data-URL whose level matches the depth; at rest they return to normal. Restore both on route change.
+
+4. LOADING VOCABULARY. One <PressRun/> everywhere with context copy: 'Setting type…' (article), 'Pulling a proof…' (Ask, Home proof), 'Checking the other references…' (conflicts), 'Weighing the source…' (verification). Skeletons are tan lines that 'typeset' in, never grey shimmer.
+
+5. EASTER EGGS (tiny, discoverable, silent by default). Typing 'stet' outside an input makes every visible [n] mark flash a STET stamp for 1.2s. The Konami code puts all plates into 'misregistration mode' (plates drift 2–6px) for 5s. Neither is announced.
+
+6. SOUND. A single global switch in the command palette ('Sound: off/on'), default OFF, persisted. All samples < 10kB total each, preloaded lazily on first enable, no autoplay, volume low.
+
+7. SHARE CARDS. index.html's og:image and twitter:image point at an .svg URL, and major social platforms generally need a raster image for link previews. Rasterise server-side: in the /api/og/:slug route compose the existing SVG (title in display type, the provenance numbers, duotone lead image if available) and convert to a 1200x630 PNG with @resvg/resvg-js (embed the fonts it needs), cache the result, set the meta tags to the .png URL and add og:image:width/height/alt. Change nothing else in server.ts.
+
+Acceptance: every item has a reduced-motion or opt-out behavior; the native cursor is never hidden; the OG image is a PNG that validates in a link-preview debugger; nothing here adds more than 10KB gz to the initial bundle (lazy-load the cursor and sound modules); lint, test and build pass.
+Prompt 11 — Responsive and touch-native
+TASK 11 — RESPONSIVE AND TOUCH-NATIVE
+
+Goal: the mobile experience is designed, not squeezed. Test at 360, 390, 768, 1024, 1280, 1440 and 1920 in both themes.
+
+1. FLUID SYSTEM. Display type with clamp(); container queries for cards and the Index; spacing from the 4px scale; 100svh/dvh (never 100vh); env(safe-area-inset-*) on every fixed element; overscroll-behavior and touch-action set deliberately; no horizontal scroll at any width.
+
+2. HOME ON PHONES. The headline sets in three lines (ASK / ANY / THING.) at 22vw with wdth 75; the ProofSheet sits under the search field; The Three Pulls becomes horizontal scroll-snap cards with progress dots; the Index rows become tap-to-expand accordions with the image inside; the Almanac tape is native swipe with momentum; the masthead collapses to wordmark + a menu sheet.
+
+3. ARTICLE ON PHONES. Single column, 20px side padding, 19px body. Receipt marks have a 32px tap area. Tapping a mark opens a bottom-sheet slip at 45% height with a drag handle and snap points (45% / 85%), swipe down to close, a 40% backdrop, and the tapped sentence scrolled into the top 35% of the viewport so the claim and its source are visible together. Entity peek is a full-height sheet with swipe-back and the trail as a horizontal breadcrumb. Notes: long-press selection opens the note sheet. The jug is the floating mini-jug (Task 07).
+
+4. TABLET (768–1279). The rail is a right-edge drawer opened by swiping from the edge or tapping the slip count; the spine is a collapsible ruler.
+
+5. TOUCH FEEL. Targets >= 44px for primary actions (24px absolute minimum); press states use the plate 'press' (no hover-only affordances); tap highlight off; no hover-dependent information anywhere; all drag interactions have tap or keyboard equivalents.
+
+6. DEVICE QA. Verify in Chrome device emulation (iPhone SE, iPhone 15, Pixel 7, iPad) and on at least one real phone if possible; record any jank.
+
+Acceptance: every interaction available on desktop has a touch path; no content is covered by a sheet that it needs to be read alongside; no horizontal overflow; screenshots of Home, an article with an open sheet, Ask and Notebook at 360 and 390 in both themes; lint, test and build pass.
+Prompt 12 — Performance, accessibility and motion QA gate
+TASK 12 — THE QUALITY GATE (PERFORMANCE, ACCESSIBILITY, MOTION)
+
+Goal: prove it. Install @playwright/test and @axe-core/playwright and add npm scripts: qa:a11y, qa:perf, qa:visual, qa (runs all).
+
+1. BUDGETS. LCP <= 1.8s on simulated 4G + 4x CPU; INP <= 200ms; CLS <= 0.05; initial JS for Home <= 150KB gz; the article chunk is separate; Lenis, drag (domMax), cursor and sound are lazy. Fonts: Latin subset only, at most two preloaded files. Images: use Wikimedia thumbnail widths with srcset/sizes, loading=lazy, decoding=async, fetchpriority=high on the single LCP image. Fix anything over budget and list what you changed.
+
+2. ANIMATION PERFORMANCE. Compositor-only properties (transform, opacity, clip-path). No box-shadow, width, height, top or left animation on anything larger than 200x200px. Plates move by transform. content-visibility: auto and contain on below-the-fold sections and slips. Record a Performance trace of the Home scroll, a depth change, a slip open and a page transition at 4x CPU throttle: all must stay >= 50fps.
+
+3. ACCESSIBILITY (WCAG 2.2 AA). axe on every route in both themes with zero serious/critical violations. Keyboard-complete: tab order matches reading order; skip links ('Skip to article', 'Skip the story'); the full keyboard map (/, ⌘K, F, D, E, S, Esc, ?) works and is listed in the '?' sheet. Visible focus (ink ring + plate ring). Targets >= 24px. Live regions: polite announcements for slip open/close, depth change complete and route change. Decorative SVG is aria-hidden; Stamps and flags carry text. prefers-contrast: more drops grain, thickens rules to 2.5px. forced-colors: plates become borders and nothing disappears. Anything that loops for more than 5 seconds has a visible pause control.
+
+4. REDUCED-MOTION PARITY. Using docs/MOTION.md, test every animation with prefers-reduced-motion: reduce. Nothing parallaxes, pins, loops or scrubs; information is never conveyed by motion alone; every state change is still understandable. Add a Playwright project that runs the whole suite with reducedMotion: 'reduce'.
+
+5. VISUAL REGRESSION. A Playwright spec that captures 12 key states x 2 themes x 3 widths (360 / 768 / 1440): Home hero, Home Three Pulls act 2, Home Index hover, article top, article with a slip open, article with a conflict expanded, article at Simple depth with proof corrections, entity trail with 3 tabs, Ask answer, Compare overlay, Notebook, Specimens. Store baselines in the repo.
+
+6. REPORT. Output a table of budget vs measured for every metric, the axe summary per route, the reduced-motion parity table, and the top 5 remaining risks.
+
+Acceptance: npm run qa passes; every budget is met or the deviation is justified in one line; screenshots and traces attached.
+Prompt 13 — The awards pass
+TASK 13 — THE AWARDS PASS: POLISH, NARRATIVE, SUBMISSION KIT
+
+Goal: the last 10% that jurors notice. Awards are judged on the live site, so treat deployment as part of the design.
+
+1. THE SCREENSHOT AUDIT. Capture the 12 states from Task 12 in both themes. For each, answer honestly: would a designer screenshot this and post it? If not, redesign it. Check optical alignment on an 8px grid, kerning of display type at every breakpoint, rag and widows, icon stroke consistency (1.75), plate offsets (3px everywhere unless a state says otherwise), and that there is at most one decorative paper detail per view.
+
+2. MOTION CONSISTENCY AUDIT. Every hover, press, open and close must use the motion tokens; list any hardcoded durations or eases and replace them. Check that nothing animates twice, nothing fights scroll, and every animation can be interrupted.
+
+3. A REAL COLOPHON PAGE (/colophon). Long-form: the thesis, how receipts and verification work (in plain language, including that AI-adapted text is always labelled and that disagreements are only shown when verified), the type and tools, credits, and the limits of the product. ATTRIBUTION: Wikipedia text is licensed CC BY-SA and images carry their own licences. Make sure every article shows its source revision link and licence, that adapted text is labelled as an adaptation, and that image credits are visible. (I am not a lawyer; read the current Wikimedia reuse terms and verify.)
+
+4. DEPLOYMENT. Deploy on a fast host with a real domain and HTTPS, HTTP/2+, long-cache hashed assets, Brotli, and the service worker verified. Run Lighthouse against production, not localhost, and put the numbers in the report.
+
+5. THE CASE-STUDY KIT. (a) A 45-second hero reel shot list with exact scroll/click choreography: warm-up, hero type-in, ProofSheet slip tearing out, the Three Pulls scrub, a Home -> Article press-pass morph, receipt open with thread, depth pour with proof marks, conflict expanding, the entity trail, the barcode, dark mode flip. Provide a Playwright script using recordVideo at 1440x900 that performs it. (b) A 300-word project description in plain, specific language. (c) A one-paragraph 'Technology' blurb and credits. (d) Five OG/social stills at 1200x630.
+
+6. FINAL REPORT. Phases shipped, QA numbers, screenshot set, the top five remaining risks, and one honest paragraph on what would still keep Folio from being the best reference site on the web.
+
+Acceptance: the audit list is empty or each remaining item is justified; /colophon and attribution exist; production Lighthouse numbers are reported; the reel script runs end to end; lint, test, build and qa pass.
+6 · Prompt R: the Review Loop (send after every prompt)
+REVIEW LOOP. Do not write new features. Review what you just built like a hostile Awwwards juror and a WCAG auditor.
+
+1. Screenshot the affected screens at 360 / 768 / 1440 in light and dark.
+2. List the 10 most generic, default-looking or inconsistent things you see (soft shadows, centred-everything, equal-weight cards, stock easing, orphan elements, weak hierarchy, too much motion, anything a template would do).
+3. Fix the 5 worst. Explain each fix in one line.
+4. Re-test: keyboard only, prefers-reduced-motion, 4x CPU throttle, contrast of every new colour pair, CLS.
+5. Confirm you did not modify server.ts, src/services/*, or existing src/utils/* behavior (except where this task explicitly allowed it). Run lint, test, build.
+6. Report: what you fixed, what you consciously left, and the one thing you would still change given more time.
+7 · Rescue prompts (when the builder drifts)
+RESCUE A — IT LOOKS GENERIC
+This looks like a template. Re-read the Master Directive's DESIGN LAW. Remove every soft blurred shadow, every gradient that is not grain or duotone, every equal-weight card grid, and every default fade-up. Re-apply the plate mechanism and the Proof Sheet vocabulary (slips, STET, AU?, proof marks, press run). Show before/after screenshots.
+
+RESCUE B — IT'S TOO MUCH MOTION
+This is busy. In the Article and every reading surface remove everything that is not a direct response to a user action or a scroll position. Keep only the motion listed in Task 06's QUIET RULES. Cut durations by 25% and verify every remaining animation is interruptible and has a reduced-motion equivalent.
+
+RESCUE C — YOU TOUCHED THE LOGIC
+You modified files the Master Directive says not to touch. Revert those changes (git diff the protected paths), re-implement the design change from the presentation layer only, and if that is impossible, stop and explain in one line what logic change you would need and why.
+
+RESCUE D — IT'S JANKY
+Profile with a 4x CPU throttle. Find every animation that is not transform/opacity/clip-path, every full-screen blend or filter layer, and every layout-triggering read in a scroll or pointer handler. Fix the worst offenders, batch DOM reads/writes in rAF, and report before/after frame rates.
+
+RESCUE E — IT BROKE ACCESSIBILITY
+Run axe on every route in both themes, tab through the whole app with the keyboard only, and test with prefers-reduced-motion. Fix every serious issue, restore visible focus, and add the failing case to the Playwright suite so it cannot regress.
+
+RESCUE F — IT FAKED CONTENT
+You used placeholder or invented content. Remove it. Every sentence, number, image and fact must come from live or cached-real data. Where data is missing, build a designed empty state that says so plainly.
+8 · What I'd watch
+• Motion vs. reading. The risk with an award-style build on a reading product is motion creeping into the article. Prompt 06's QUIET RULES and Rescue B exist for that reason. If something has to be cut for time, cut Act III of the Home story first, then the cursor accent.
+• The Home story's cost safety. Prompt 05 forbids visitor-triggered AI rewrites on Home. If you want the real Simple/Expert pour there, you'll need a cache-only server route; that's a deliberate, separate change.
+• Browser support. View-transition types and scroll-driven animations are progressive enhancements; each prompt names the fallback. Test the fallback once with the API disabled.
+• Builders regress. AI builders drift back to soft shadows, centred layouts and fade-ups. Keep the Review Loop and the Rescue prompts close.
+• Copy that overclaims. The Home 'Compare' card says it aligns claims, but the page currently only places two articles side by side. Prompt 09 fixes this with data that actually exists.
+• Licensing. Folio republishes Wikipedia content; do the attribution work in Prompt 13 before you submit anywhere.

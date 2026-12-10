@@ -4,6 +4,7 @@ import net from 'node:net';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import { Resvg } from '@resvg/resvg-js';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import {
@@ -87,6 +88,7 @@ const wikiHttpCache = new BoundedLruCache<
 >(400, 30 * 60 * 1000);
 const verifyCache = new BoundedLruCache<string, SourceVerificationResult>(300, DAY_MS);
 const onThisDayCache = new BoundedLruCache<string, OnThisDayItem[]>(16, HOUR_MS);
+const ogPngCache = new BoundedLruCache<string, Buffer>(160, DAY_MS);
 
 // Simple sliding-window per-IP rate limiter for AI endpoints
 const aiRateLimitWindow = new Map<string, number[]>();
@@ -1290,9 +1292,18 @@ async function startServer() {
     }
   });
 
-  // --- Dynamic SVG OpenGraph Share Card ---
+  // --- Dynamic OpenGraph Share Card (1200x630 PNG via Resvg, SVG optional) ---
+  const ogFontFiles = [
+    '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf',
+    '/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf',
+    '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf',
+    '/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf',
+    '/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf',
+  ].filter((f) => fs.existsSync(f));
+
   app.get('/api/og/:slug', async (req, res) => {
-    const raw = req.params.slug.replace(/\.svg$/i, '');
+    const wantsSvg = /\.svg$/i.test(req.params.slug);
+    const raw = req.params.slug.replace(/\.(svg|png)$/i, '');
     const title = decodeURIComponent(raw).replace(/_/g, ' ').trim() || 'Folio';
     const citedCount =
       typeof req.query.sourced === 'string'
@@ -1306,22 +1317,77 @@ async function startServer() {
         ? `${citedCount} of ${totalCount} sentences sourced · Folio`
         : 'Every sentence carries a receipt · Folio';
 
+    const cacheKey = `${title}:${citedCount}:${totalCount}`;
+    if (!wantsSvg) {
+      const cachedPng = ogPngCache.get(cacheKey);
+      if (cachedPng) {
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(cachedPng);
+      }
+    }
+
+    // Wrap long article titles across up to 2 lines cleanly
+    const upper = title.toUpperCase();
+    const words = upper.split(/\s+/).filter(Boolean);
+    const line1Parts: string[] = [];
+    const line2Parts: string[] = [];
+    for (const w of words) {
+      if (line1Parts.join(' ').length + w.length <= 18) {
+        line1Parts.push(w);
+      } else if (line2Parts.join(' ').length + w.length <= 18) {
+        line2Parts.push(w);
+      }
+    }
+    const line1 = line1Parts.join(' ') || upper.slice(0, 18);
+    const line2 = line2Parts.join(' ');
+    const titleSize = line2 ? 84 : 98;
+    const line1Y = line2 ? 250 : 292;
+    const line2Y = 348;
+
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#EFE4D0"/>
-  <rect x="36" y="36" width="1128" height="558" rx="18" fill="#FAF4E8" stroke="#111111" stroke-width="4"/>
-  <rect x="44" y="44" width="1128" height="558" rx="18" fill="none" stroke="#F4A04A" stroke-width="4" opacity="0.65"/>
-  <text x="88" y="114" font-family="monospace" font-size="22" font-weight="700" fill="#F4A04A" letter-spacing="4">FOLIO EDITION 001 · VERIFIED REFERENCE</text>
-  <text x="88" y="290" font-family="Impact, sans-serif" font-size="96" fill="#F4A04A" transform="translate(5,5)">${escapeXml(title.toUpperCase().slice(0, 26))}</text>
-  <text x="88" y="290" font-family="Impact, sans-serif" font-size="96" fill="#111111">${escapeXml(title.toUpperCase().slice(0, 26))}</text>
-  <rect x="88" y="440" width="520" height="56" rx="28" fill="#EFE4D0" stroke="#111111" stroke-width="3"/>
-  <circle cx="122" cy="468" r="9" fill="#F4A04A"/>
-  <text x="144" y="476" font-family="sans-serif" font-size="22" font-weight="700" fill="#111111">${escapeXml(badgeText)}</text>
-  <text x="88" y="548" font-family="monospace" font-size="18" fill="#111111" opacity="0.65">Printed from the open web · Wikipedia + Wikidata</text>
+  <rect width="1200" height="630" fill="#F3ECDC"/>
+  <rect x="44" y="44" width="1120" height="548" fill="#F08A2C"/>
+  <rect x="36" y="36" width="1120" height="548" fill="#FFFDF6" stroke="#15120E" stroke-width="4"/>
+  <!-- Corner printer crop marks -->
+  <path d="M22 36h14M36 22v14 M1156 36h14M1156 22v14 M22 584h14M36 584v14 M1156 584h14M1156 584v14" stroke="#15120E" stroke-width="2"/>
+  <text x="88" y="106" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700" fill="#9A4204" letter-spacing="3">FOLIO EDITION 001 · PROOF SHEET</text>
+  <line x1="88" y1="128" x2="1112" y2="128" stroke="#15120E" stroke-width="2" opacity="0.22"/>
+  <text x="88" y="${line1Y}" font-family="Noto Sans, sans-serif" font-size="${titleSize}" font-weight="700" fill="#F08A2C" transform="translate(5,5)">${escapeXml(line1)}</text>
+  <text x="88" y="${line1Y}" font-family="Noto Sans, sans-serif" font-size="${titleSize}" font-weight="700" fill="#15120E">${escapeXml(line1)}</text>
+  ${line2 ? `<text x="88" y="${line2Y}" font-family="Noto Sans, sans-serif" font-size="${titleSize}" font-weight="700" fill="#F08A2C" transform="translate(5,5)">${escapeXml(line2)}</text><text x="88" y="${line2Y}" font-family="Noto Sans, sans-serif" font-size="${titleSize}" font-weight="700" fill="#15120E">${escapeXml(line2)}</text>` : ''}
+  <rect x="92" y="438" width="600" height="56" rx="28" fill="#F08A2C"/>
+  <rect x="88" y="434" width="600" height="56" rx="28" fill="#F9F4E8" stroke="#15120E" stroke-width="3"/>
+  <circle cx="122" cy="462" r="8" fill="#2C5D2A"/>
+  <text x="144" y="470" font-family="Noto Sans, sans-serif" font-size="22" font-weight="700" fill="#15120E">${escapeXml(badgeText)}</text>
+  <text x="88" y="544" font-family="JetBrains Mono, monospace" font-size="18" font-weight="400" fill="#15120E" opacity="0.72">Wikipedia + Wikidata · Verifiable Reference Edition</text>
 </svg>`;
 
-    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.send(svg);
+    if (wantsSvg) {
+      res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.send(svg);
+    }
+
+    try {
+      const resvg = new Resvg(svg, {
+        fitTo: { mode: 'width', value: 1200 },
+        font: {
+          fontFiles: ogFontFiles,
+          loadSystemFonts: ogFontFiles.length === 0,
+        },
+      });
+      const pngBuffer = Buffer.from(resvg.render().asPng());
+      ogPngCache.set(cacheKey, pngBuffer);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.send(pngBuffer);
+    } catch (err) {
+      console.error('[api/og] rasterize fallback to svg:', err);
+      res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.send(svg);
+    }
   });
 
   const isProd = process.env.NODE_ENV === 'production';
@@ -1356,8 +1422,8 @@ async function startServer() {
               `content="${safeTitle} — Folio"`,
             )
             .replace(
-              /\/api\/og\/Folio\.svg/g,
-              `/api/og/${safeSlug}.svg`,
+              /\/api\/og\/Folio\.(svg|png)/g,
+              `/api/og/${safeSlug}.png`,
             );
           return res.type('html').send(html);
         }

@@ -2,8 +2,15 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { HomePage } from './components/HomePage';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { SearchCommand } from './components/ds/SearchCommand';
+import { PressCurtain } from './components/ds/PressCurtain';
+import { PressRun } from './components/ds/PressRun';
 import { normalizeSearchQuery } from './design-system/tokens';
+import {
+  FpsMeter,
+  navigateWithTransition,
+  scrollFolioTo,
+  SmoothScroll,
+} from './motion';
 import {
   buildArticleHref,
   parseFolioLocation,
@@ -16,6 +23,13 @@ import {
   type StickyNote,
   type StickyNoteType,
 } from './utils/stickyNotes';
+import { restoreLivingTab } from './utils/livingTab';
+
+const CursorAccent = lazy(() => import('./components/ds/CursorAccent'));
+const EasterEggs = lazy(() => import('./components/ds/EasterEggs'));
+const SearchCommand = lazy(() =>
+  import('./components/ds/SearchCommand').then((m) => ({ default: m.SearchCommand })),
+);
 
 const ArticlePage = lazy(() =>
   import('./components/ArticlePage').then((m) => ({ default: m.ArticlePage })),
@@ -35,6 +49,9 @@ const SearchResultsPage = lazy(() =>
 const SpecimensPage = lazy(() =>
   import('./components/SpecimensPage').then((m) => ({ default: m.SpecimensPage })),
 );
+const ColophonPage = lazy(() =>
+  import('./components/ColophonPage').then((m) => ({ default: m.ColophonPage })),
+);
 
 export interface CreateStickyNoteInput {
   articleTitle: string;
@@ -47,36 +64,45 @@ export interface CreateStickyNoteInput {
   endOffset: number;
 }
 
+function getRoutePageTitle(route: FolioRoute): string {
+  switch (route.view) {
+    case 'article':
+      return route.searchTerm ? `${route.searchTerm} — Folio` : 'Folio';
+    case 'notebook':
+      return 'Notebook — Folio';
+    case 'ask':
+      return route.searchTerm ? `${route.searchTerm} — Ask Folio` : 'Ask — Folio';
+    case 'compare':
+      return 'Compare — Folio';
+    case 'search':
+      return route.searchTerm ? `Search: ${route.searchTerm} — Folio` : 'Search — Folio';
+    case 'specimens':
+      return 'Specimens — Folio';
+    case 'colophon':
+      return 'Colophon — Folio';
+    case 'home':
+    default:
+      return 'Folio — Read with receipts';
+  }
+}
+
 function RouteFallback() {
   return (
     <div
       role="status"
       aria-live="polite"
-      className="min-h-screen flex flex-col items-center justify-center bg-[var(--cream)] px-6 text-[var(--ink)]"
+      className="min-h-screen flex flex-col items-center justify-center bg-[var(--paper)] px-6 text-[var(--ink)]"
     >
-      <div className="w-full max-w-xl space-y-4">
-        <div className="h-10 w-2/3 mx-auto rounded-lg bg-[var(--tan)] animate-pulse" />
-        <div className="h-4 w-full rounded bg-[var(--tan)] animate-pulse" />
-        <div className="h-4 w-5/6 rounded bg-[var(--tan)] animate-pulse" />
-        <div className="h-4 w-3/4 rounded bg-[var(--tan)] animate-pulse" />
+      <div className="w-full max-w-md space-y-5">
+        <PressRun caption="Setting type…" />
+        <div className="space-y-3">
+          <div className="h-3 w-full bg-[var(--tan)]" />
+          <div className="h-3 w-5/6 bg-[var(--tan)]" />
+          <div className="h-3 w-3/4 bg-[var(--tan)]" />
+        </div>
       </div>
     </div>
   );
-}
-
-function runWithOptionalViewTransition(updateDom: () => void): void {
-  const reducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-  const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => unknown;
-  };
-  if (!reducedMotion && typeof doc.startViewTransition === 'function') {
-    doc.startViewTransition(updateDom);
-  } else {
-    updateDom();
-  }
 }
 
 export default function App() {
@@ -93,6 +119,7 @@ export default function App() {
     route.view === 'article' ? route.searchTerm : '',
   );
   const [commandOpen, setCommandOpen] = useState(false);
+  const [routeAnnouncement, setRouteAnnouncement] = useState('');
 
   const [notes, setNotes] = useState<StickyNote[]>(() =>
     readStickyNotesFromStorage(),
@@ -177,18 +204,43 @@ export default function App() {
     [updateAndPersistNotes],
   );
 
-  // Listen to browser back/forward navigation
+  const syncAfterRouteChange = useCallback((nextRoute: FolioRoute, resetScroll: boolean) => {
+    const nextTitle = getRoutePageTitle(nextRoute);
+    restoreLivingTab(nextTitle);
+    document.title = nextTitle;
+    setRouteAnnouncement(nextTitle);
+
+    if (resetScroll && !nextRoute.focusedNoteId && !window.location.hash) {
+      scrollFolioTo(0, { immediate: true });
+    }
+
+    // Move keyboard focus safely to the new route's primary H1 on next frame
+    window.requestAnimationFrame(() => {
+      const h1 = document.querySelector<HTMLElement>('main h1, h1');
+      if (h1 && document.activeElement !== h1) {
+        if (!h1.hasAttribute('tabindex')) {
+          h1.setAttribute('tabindex', '-1');
+        }
+        h1.focus({ preventScroll: true });
+      }
+    });
+  }, []);
+
+  // Listen to browser back/forward navigation with lightweight fade transition
   useEffect(() => {
     const handlePopState = () => {
       const parsed = parseFolioLocation(window.location.pathname, window.location.search);
-      setRoute(parsed.route);
-      if (parsed.route.view === 'article' && parsed.route.searchTerm) {
-        setLastArticleTerm(parsed.route.searchTerm);
-      }
+      navigateWithTransition('fade', () => {
+        setRoute(parsed.route);
+        if (parsed.route.view === 'article' && parsed.route.searchTerm) {
+          setLastArticleTerm(parsed.route.searchTerm);
+        }
+      });
+      syncAfterRouteChange(parsed.route, false);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [syncAfterRouteChange]);
 
   // Global Cmd/Ctrl+K shortcut
   useEffect(() => {
@@ -202,22 +254,26 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const navigateToHref = useCallback((href: string) => {
-    const targetUrl = new URL(href, window.location.origin);
-    const parsed = parseFolioLocation(targetUrl.pathname, targetUrl.search);
-    const finalHref = parsed.canonicalRedirect || `${targetUrl.pathname}${targetUrl.search}`;
+  const navigateToHref = useCallback(
+    (href: string) => {
+      const targetUrl = new URL(href, window.location.origin);
+      const parsed = parseFolioLocation(targetUrl.pathname, targetUrl.search);
+      const finalHref = parsed.canonicalRedirect || `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`;
 
-    window.history.pushState(null, '', finalHref);
-    runWithOptionalViewTransition(() => {
-      setRoute(parsed.route);
-      if (parsed.route.view === 'article' && parsed.route.searchTerm) {
-        setLastArticleTerm(parsed.route.searchTerm);
-      }
-      if (!parsed.route.focusedNoteId) {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
-    });
-  }, []);
+      window.history.pushState(null, '', finalHref);
+      navigateWithTransition('press', () => {
+        setRoute(parsed.route);
+        if (parsed.route.view === 'article' && parsed.route.searchTerm) {
+          setLastArticleTerm(parsed.route.searchTerm);
+        }
+        if (!parsed.route.focusedNoteId && !targetUrl.hash) {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      });
+      syncAfterRouteChange(parsed.route, true);
+    },
+    [syncAfterRouteChange],
+  );
 
   const navigateToArticle = useCallback(
     (rawQuery: string, noteId = '') => {
@@ -319,6 +375,12 @@ export default function App() {
         <SpecimensPage onBack={navigateBackFromSubpage} onNavigate={navigateToHref} />
       </Suspense>
     );
+  } else if (route.view === 'colophon') {
+    content = (
+      <Suspense fallback={<RouteFallback />}>
+        <ColophonPage onBack={navigateBackFromSubpage} onNavigate={navigateToHref} />
+      </Suspense>
+    );
   } else {
     content = (
       <HomePage
@@ -336,12 +398,24 @@ export default function App() {
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <ErrorBoundary>
+          <SmoothScroll active={route.view === 'home' || route.view === 'specimens'} />
+          <div role="status" aria-live="polite" className="sr-only">
+            {routeAnnouncement}
+          </div>
           {content}
-          <SearchCommand
-            open={commandOpen}
-            onClose={() => setCommandOpen(false)}
-            onNavigate={navigateToHref}
-          />
+          <PressCurtain />
+          <FpsMeter />
+          <Suspense fallback={null}>
+            <CursorAccent />
+            <EasterEggs />
+            {commandOpen && (
+              <SearchCommand
+                open={commandOpen}
+                onClose={() => setCommandOpen(false)}
+                onNavigate={navigateToHref}
+              />
+            )}
+          </Suspense>
         </ErrorBoundary>
       </MotionConfig>
     </LazyMotion>

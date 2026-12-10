@@ -81,7 +81,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'dark' ? '#101113' : '#F4EFE6');
+      meta.setAttribute('content', theme === 'dark' ? '#14100B' : '#F3ECDC');
     }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);

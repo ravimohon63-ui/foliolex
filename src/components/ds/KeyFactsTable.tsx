@@ -33,7 +33,7 @@ export function KeyFactsTable({
             href={`https://www.wikidata.org/wiki/${encodeURIComponent(wikidataId)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="ds-mono text-[10.5px] font-semibold text-[var(--ink-3)] underline decoration-[var(--orange)] underline-offset-4 hover:text-[var(--ink)]"
+            className="ds-mono text-[10.5px] font-semibold text-[var(--ink-3)] underline decoration-[var(--plate)] underline-offset-4 hover:text-[var(--ink)]"
           >
             {wikidataId} ↗
           </a>

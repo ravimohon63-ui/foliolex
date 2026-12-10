@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { PressJamIllustration } from './ds/PressJamIllustration';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -46,7 +47,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           role="alert"
           className="ds-card-riso p-4 text-left"
         >
-          <p className="ds-eyebrow mb-2">Plate notice</p>
+          <p className="ds-eyebrow mb-2">Press Jam Notice</p>
           <p className="ds-body text-sm text-[var(--ink-2)]">
             {this.props.regionLabel
               ? `${this.props.regionLabel} could not be displayed.`
@@ -57,7 +58,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             onClick={this.handleRecover}
             className="ds-pill-sm mt-4"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
             <span>Reload panel</span>
           </button>
         </div>
@@ -67,9 +68,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div
         role="alert"
-        className="flex min-h-screen flex-col items-center justify-center bg-[var(--cream)] px-4 py-16 text-center text-[var(--ink)]"
+        className="flex min-h-screen flex-col items-center justify-center bg-[var(--paper)] px-4 py-16 text-center text-[var(--ink)]"
       >
         <div className="ds-card-riso max-w-md p-8">
+          <PressJamIllustration kind="spill" className="mb-4" />
           <p className="ds-eyebrow mb-2">Press interruption</p>
           <h1 className="ds-headline-sm mb-4 text-4xl">Something slipped off the plate</h1>
           <p className="ds-body mb-6 text-sm leading-relaxed text-[var(--ink-2)]">
@@ -79,9 +81,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={this.handleRecover}
-              className="ds-pill-button"
+              className="ds-pill-button primary"
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <RefreshCw className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
               <span>Try again</span>
             </button>
             <a

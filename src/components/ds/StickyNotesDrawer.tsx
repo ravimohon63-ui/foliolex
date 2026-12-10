@@ -74,7 +74,7 @@ export function StickyNotesDrawer({
         ref={drawerRef}
         role="dialog"
         aria-label="Article sticky notes"
-        className="ds-drawer-slide-in relative z-10 flex h-full w-[min(88vw,320px)] flex-col border-l border-[var(--rule-strong)] bg-[var(--cream)] p-4 sm:p-6 shadow-[var(--surface-shadow-hover)]"
+        className="ds-drawer-slide-in relative z-10 flex h-full w-[min(88vw,320px)] flex-col border-l border-[var(--ink)] bg-[var(--paper)] p-4 sm:p-6 "
       >
         <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-4">
           <span className="ds-ui text-[13px] font-bold tracking-[-0.01em] text-[var(--ink)]">
@@ -84,7 +84,7 @@ export function StickyNotesDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close notes drawer"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer "
           >
             <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           </button>

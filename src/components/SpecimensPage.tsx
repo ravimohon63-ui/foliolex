@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Play } from 'lucide-react';
+import { m } from 'motion/react';
+import { COLOR_SWATCHES, THEME_TOKENS, getContrastRatio } from '../design-system/tokens';
+import { MOTION_DURATIONS_S, MOTION_EASE_ARRAY, MOTION_SPRINGS, useMotionOk } from '../motion';
 import type { DepthLevel } from '../utils/depthRewrite';
 import { Colophon } from './ds/Colophon';
 import { ConflictCard } from './ds/ConflictCard';
@@ -10,9 +13,13 @@ import { Headline } from './ds/Headline';
 import { KeyFactsTable } from './ds/KeyFactsTable';
 import { PillButton } from './ds/PillButton';
 import { PlateMark } from './ds/PlateMark';
+import { PressJamIllustration } from './ds/PressJamIllustration';
+import { PressRun } from './ds/PressRun';
+import { QueryFlag } from './ds/QueryFlag';
 import { ReceiptStub } from './ds/ReceiptStub';
 import { RevealSection } from './ds/RevealSection';
 import { SourceTierMeter } from './ds/SourceTierMeter';
+import { Stamp } from './ds/Stamp';
 import { ThemeToggle } from './ds/ThemeToggle';
 import { TimelinePanel } from './ds/TimelinePanel';
 
@@ -21,95 +28,275 @@ interface SpecimensPageProps {
   onNavigate: (href: string) => void;
 }
 
-const SWATCHES = [
-  { name: 'Vellum / Obsidian Canvas', varName: '--cream', hexLight: '#F4EFE6', hexDark: '#101113' },
-  { name: 'Raised Sheet / Study Slate', varName: '--cream-2', hexLight: '#FAF7F2', hexDark: '#17181C' },
-  { name: 'Receipt Paper / Slip', varName: '--cream-3', hexLight: '#FFFFFF', hexDark: '#1E2025' },
-  { name: 'Ink / Alabaster Parchment', varName: '--ink', hexLight: '#171614', hexDark: '#ECE7DF' },
-  { name: 'Amber / Candlelight', varName: '--orange', hexLight: '#E58D35', hexDark: '#D8964C' },
-  { name: 'Amber Ink / Accent Text', varName: '--orange-ink', hexLight: '#9A4204', hexDark: '#E8B77D' },
-  { name: 'Clay / Conflict', varName: '--clay', hexLight: '#A33720', hexDark: '#E88B72' },
-  { name: 'Sage / Verified', varName: '--sage', hexLight: '#2C5D2A', hexDark: '#8EC583' },
-] as const;
-
 export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
+  const motionOk = useMotionOk();
   const [jugDepth, setJugDepth] = useState<DepthLevel>('standard');
   const [showingSource, setShowingSource] = useState(false);
+  const [stampAnimKey, setStampAnimKey] = useState(0);
+  const [motionReplayKey, setMotionReplayKey] = useState(0);
+  const [copiedCss, setCopiedCss] = useState(false);
+
+  // Interactive variable font specimen axes
+  const [axisWght, setAxisWght] = useState(800);
+  const [axisWdth, setAxisWdth] = useState(75);
+  const [axisOpsz, setAxisOpsz] = useState(56);
+
+  const fontCssSnippet = `font-family: var(--font-display);\nfont-variation-settings: "wdth" ${axisWdth}, "wght" ${axisWght};\nfont-size: ${axisOpsz}px;`;
+
+  const copySnippet = async () => {
+    try {
+      await navigator.clipboard.writeText(fontCssSnippet);
+      setCopiedCss(true);
+      window.setTimeout(() => setCopiedCss(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--cream)] text-[var(--ink)]">
-      <header className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-4 border-b border-[var(--rule)] px-4 py-5 sm:px-8">
+    <div className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)]">
+      <header className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 border-b border-[var(--rule)] px-4 py-4 sm:px-8">
         <div className="flex items-center gap-6">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2.5 rounded-md cursor-pointer"
+            className="inline-flex items-center gap-2.5 cursor-pointer"
           >
-            <FolioLogoMark size={22} />
-            <span className="ds-headline-sm text-[22px]">Folio</span>
+            <FolioLogoMark size={20} />
+            <span className="ds-headline-sm text-[20px]">Folio</span>
           </button>
           <button type="button" onClick={onBack} className="ds-nav-link">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
             <span>Home</span>
           </button>
         </div>
         <div className="flex items-center gap-4">
-          <PlateMark label="DESIGN SYSTEM 2.0" className="hidden sm:inline-flex" />
+          <PlateMark label="PROOF SHEET 2.0" cropMarks className="hidden sm:inline-flex" />
           <ThemeToggle compact />
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1040px] flex-1 space-y-12 px-4 pt-8 pb-16 sm:px-8 sm:pt-10 sm:pb-20">
-        <div className="border-b border-[var(--rule-strong)] pb-6">
-          <span className="ds-eyebrow">Living Print Specimens</span>
-          <Headline className="mt-2">Folio System 2.0</Headline>
-          <p className="mt-4 ds-serif text-[19px] text-[var(--ink-2)] max-w-[54ch]">
-            Every surface, ink variable, reading measure, torn stub, conflict card, and vessel
-            state in Warm Vellum (Light) and Nocturnal Study (Dark).
+      <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-14 px-4 pt-8 pb-16 sm:px-8 sm:pt-10 sm:pb-20">
+        <div className="ds-ink-rule pb-6 pt-4">
+          <span className="ds-eyebrow">Living Type &amp; Plate Bench</span>
+          <Headline className="mt-2">Specimens</Headline>
+          <p className="mt-4 ds-serif text-[19.5px] leading-[1.6] text-[var(--ink-2)] max-w-[58ch]">
+            Every ink token, variable font axis, hard-edged plate, proofreader’s mark, and motion
+            spring governing Folio across Proof Paper and Night Press.
           </p>
         </div>
 
-        {/* Ink Swatches */}
+        {/* 01 / Inks & Live WCAG Contrast */}
         <RevealSection>
-          <span className="ds-eyebrow block mb-4">01 / Semantic Inks</span>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {SWATCHES.map((s) => (
-              <div key={s.name} className="ds-card-riso ds-card-riso-interactive p-4">
-                <div
-                  className="mb-3 h-12 w-full rounded-lg border border-[var(--rule-strong)]"
-                  style={{ backgroundColor: `var(${s.varName})` }}
-                />
-                <p className="ds-ui text-[12.5px] font-semibold">{s.name}</p>
-                <p className="ds-mono mt-0.5 text-[10px] text-[var(--ink-3)]">
-                  {s.hexLight} · {s.hexDark}
-                </p>
+          <span className="ds-eyebrow block mb-4">01 / Semantic Inks &amp; WCAG Contrast</span>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {COLOR_SWATCHES.map((s) => {
+              const lightVal = THEME_TOKENS.light[s.key];
+              const darkVal = THEME_TOKENS.dark[s.key];
+              const lightRatio = getContrastRatio(lightVal, THEME_TOKENS.light.paper).toFixed(1);
+              const darkRatio = getContrastRatio(darkVal, THEME_TOKENS.dark.paper).toFixed(1);
+              return (
+                <div key={s.key} className="ds-card-riso p-4">
+                  <div
+                    className="mb-3 h-12 w-full border-[1.5px] border-[var(--ink)]"
+                    style={{ backgroundColor: `var(${s.cssVar})` }}
+                  />
+                  <p className="ds-ui text-[13px] font-bold">{s.name}</p>
+                  <p className="ds-ui mt-0.5 text-[11.5px] text-[var(--ink-2)]">{s.role}</p>
+                  <p className="ds-mono mt-2 text-[10px] text-[var(--ink-3)]">
+                    Light {lightRatio}:1 · Dark {darkRatio}:1
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </RevealSection>
+
+        {/* 02 / Interactive Variable Font Axis Tester */}
+        <RevealSection className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7 ds-card-riso p-6 flex flex-col justify-between gap-6">
+            <div>
+              <span className="ds-eyebrow block mb-3">02 / Variable Axes &amp; Copy Snippet</span>
+              <p
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontVariationSettings: `"wdth" ${axisWdth}, "wght" ${axisWght}`,
+                  fontSize: `${axisOpsz}px`,
+                  lineHeight: 0.96,
+                }}
+                className="text-[var(--ink)] break-words"
+              >
+                Proof Sheet Specimen
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--rule)] pt-4">
+              <pre className="ds-mono text-[11px] text-[var(--ink-2)] overflow-x-auto">
+                {fontCssSnippet}
+              </pre>
+              <PillButton size="sm" onClick={() => void copySnippet()}>
+                {copiedCss ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedCss ? 'Copied CSS' : 'Copy CSS'}</span>
+              </PillButton>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 ds-card-riso p-6 space-y-5">
+            <span className="ds-eyebrow block">Interactive Font Sliders</span>
+            <label className="block space-y-1.5">
+              <div className="flex justify-between ds-mono text-[11px]">
+                <span>Weight (wght)</span>
+                <span className="text-[var(--plate-ink)] font-bold">{axisWght}</span>
               </div>
-            ))}
+              <input
+                type="range"
+                min={300}
+                max={800}
+                step={50}
+                value={axisWght}
+                onChange={(e) => setAxisWght(Number(e.target.value))}
+                className="w-full accent-[var(--plate)] cursor-pointer"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <div className="flex justify-between ds-mono text-[11px]">
+                <span>Width (wdth)</span>
+                <span className="text-[var(--plate-ink)] font-bold">{axisWdth}</span>
+              </div>
+              <input
+                type="range"
+                min={75}
+                max={100}
+                step={1}
+                value={axisWdth}
+                onChange={(e) => setAxisWdth(Number(e.target.value))}
+                className="w-full accent-[var(--plate)] cursor-pointer"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <div className="flex justify-between ds-mono text-[11px]">
+                <span>Size (opsz)</span>
+                <span className="text-[var(--plate-ink)] font-bold">{axisOpsz}px</span>
+              </div>
+              <input
+                type="range"
+                min={28}
+                max={72}
+                step={2}
+                value={axisOpsz}
+                onChange={(e) => setAxisOpsz(Number(e.target.value))}
+                className="w-full accent-[var(--plate)] cursor-pointer"
+              />
+            </label>
           </div>
         </RevealSection>
 
-        {/* Typography Hierarchy */}
-        <RevealSection className="ds-card-riso p-5 sm:p-7 space-y-5">
-          <span className="ds-eyebrow block">02 / 2+1 Typographic Architecture</span>
-          <p className="ds-headline text-[36px] sm:text-[44px]">Fraunces Optical Display</p>
-          <h2 className="ds-section-heading">Section Heading · Hairline Discipline</h2>
-          <p className="ds-article-prose ds-drop-cap">
-            Fraunces carries both sculptural display and long-form reading at 19px over 1.70
-            leading with a 68ch measure, paired with Plus Jakarta Sans UI controls and JetBrains
-            Mono provenance marks.
-          </p>
-          <div className="flex flex-wrap items-center gap-4 pt-2">
-            <PillButton>Plus Jakarta Sans Control</PillButton>
-            <span className="ds-mono text-[11px] font-bold text-[var(--orange-ink)]">
-              [12] JetBrains Mono Provenance Mark
-            </span>
+        {/* 03 / Plates, Marks & Press-Jam Art */}
+        <RevealSection className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="ds-card-riso p-6 space-y-5">
+            <span className="ds-eyebrow block">03 / Plates, Controls &amp; Marks</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <PillButton variant="default">Default Plate</PillButton>
+              <PillButton variant="primary">Primary Ink Plate</PillButton>
+              <PillButton size="sm">Compact 32px</PillButton>
+              <PillButton disabled>Disabled</PillButton>
+            </div>
+
+            <div className="ds-search-shell px-4 py-2">
+              <input
+                type="search"
+                readOnly
+                value=""
+                placeholder="Typesetting stick — 2px ink · 4px plate…"
+                aria-label="Typesetting stick specimen"
+                className="w-full bg-transparent text-[15px] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <Stamp key={`stet-${stampAnimKey}`} kind="stet" animate />
+              <Stamp key={`ver-${stampAnimKey}`} kind="verified" animate />
+              <Stamp key={`qry-${stampAnimKey}`} kind="query" animate />
+              <QueryFlag />
+              <PillButton size="sm" onClick={() => setStampAnimKey((k) => k + 1)}>
+                Replay Stamp
+              </PillButton>
+            </div>
+
+            <PressRun caption="Pulling a proof…" />
+
+            <div className="grid grid-cols-3 gap-3 border-t border-[var(--rule)] pt-4 text-center">
+              <div>
+                <PressJamIllustration kind="tray" />
+                <span className="ds-mono mt-1 block text-[10px] text-[var(--ink-3)]">Empty tray</span>
+              </div>
+              <div>
+                <PressJamIllustration kind="crumpled" />
+                <span className="ds-mono mt-1 block text-[10px] text-[var(--ink-3)]">Misprint</span>
+              </div>
+              <div>
+                <PressJamIllustration kind="spill" />
+                <span className="ds-mono mt-1 block text-[10px] text-[var(--ink-3)]">Ink spill</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 04 / Live Motion Replay Bench */}
+          <div className="ds-card-riso p-6 space-y-5">
+            <div className="flex items-center justify-between gap-4">
+              <span className="ds-eyebrow">04 / Motion Springs &amp; Curves</span>
+              <PillButton size="sm" onClick={() => setMotionReplayKey((k) => k + 1)}>
+                <Play className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
+                <span>Replay Motion</span>
+              </PillButton>
+            </div>
+
+            <div key={motionReplayKey} className="space-y-4 border-t border-[var(--rule)] pt-4">
+              {(
+                [
+                  ['snap (420/34)', MOTION_SPRINGS.snap],
+                  ['settle (260/30)', MOTION_SPRINGS.settle],
+                  ['pour (120/16/1.2)', MOTION_SPRINGS.pour],
+                  ['press ease (320ms)', { duration: MOTION_DURATIONS_S.d320, ease: MOTION_EASE_ARRAY.press }],
+                ] as const
+              ).map(([label, transition]) => (
+                <div key={label} className="space-y-1.5">
+                  <div className="flex items-center justify-between ds-mono text-[10.5px] text-[var(--ink-2)]">
+                    <span>{label}</span>
+                  </div>
+                  <div className="relative h-6 border border-[var(--ink)] bg-[var(--paper-3)] overflow-hidden">
+                    <m.div
+                      initial={motionOk ? { x: 0 } : false}
+                      animate={{ x: 220 }}
+                      transition={motionOk ? transition : { duration: 0 }}
+                      className="h-full w-10 border-r border-[var(--ink)] bg-[var(--plate)]"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-[var(--rule)] pt-4 flex items-center justify-between gap-2">
+              <span className="ds-mono text-[10.5px] text-[var(--ink-3)]">
+                Contract documented in docs/MOTION.md
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('/colophon')}
+                className="ds-mono text-[11px] font-bold underline decoration-[var(--plate)] underline-offset-4 cursor-pointer"
+              >
+                Open Colophon →
+              </button>
+            </div>
           </div>
         </RevealSection>
 
-        {/* Interactive Components */}
+        {/* 05 / Interactive Modules */}
         <RevealSection className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="ds-card-riso p-5 sm:p-6 space-y-4">
-            <span className="ds-eyebrow block">03 / Depth Jug &amp; Tier Meter</span>
+          <div className="ds-card-riso p-6 space-y-4">
+            <span className="ds-eyebrow block">05 / Depth Jug &amp; Tier Meter</span>
             <DepthJugControl
               variant="inline"
               depth={jugDepth}
@@ -180,6 +367,7 @@ export function SpecimensPage({ onBack, onNavigate }: SpecimensPageProps) {
 
         <DiffBlock
           level={jugDepth === 'standard' ? 'simple' : jugDepth}
+          totalSentences={12}
           showingSourceWording={showingSource}
           onToggleSourceWording={() => setShowingSource((v) => !v)}
           diffs={[

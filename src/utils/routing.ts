@@ -7,7 +7,8 @@ export type AppView =
   | 'search'
   | 'ask'
   | 'compare'
-  | 'specimens';
+  | 'specimens'
+  | 'colophon';
 
 export interface FolioRoute {
   view: AppView;
@@ -139,6 +140,13 @@ export function parseFolioLocation(pathname: string, search: string): {
   if (cleanPath === '/specimens') {
     return {
       route: { view: 'specimens', searchTerm: '', focusedNoteId: '' },
+      canonicalRedirect: null,
+    };
+  }
+
+  if (cleanPath === '/colophon') {
+    return {
+      route: { view: 'colophon', searchTerm: '', focusedNoteId: '' },
       canonicalRedirect: null,
     };
   }

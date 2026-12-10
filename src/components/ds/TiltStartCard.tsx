@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { m, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
+import { m, useMotionValue, useSpring } from 'motion/react';
 import { computeCardTilt } from '../../utils/motionMath';
+import { MOTION_DURATIONS_S, MOTION_EASE_ARRAY, MOTION_SPRINGS, useMotionOk, usePointerFine } from '../../motion';
 
 interface TiltStartCardProps {
   index: number;
@@ -9,27 +10,21 @@ interface TiltStartCardProps {
   className?: string;
 }
 
-const SPRING_CONFIG = { stiffness: 320, damping: 24, mass: 0.5 };
-
-/**
- * Editorial entry card that staggers in on scroll, tilts subtly toward the
- * cursor on pointer move, and lifts with serene ambient elevation on hover.
- * Disables motion when `prefers-reduced-motion: reduce` is active.
- */
 export function TiltStartCard({
   index,
   onClick,
   children,
   className = '',
 }: TiltStartCardProps) {
-  const prefersReduced = useReducedMotion();
+  const motionOk = useMotionOk();
+  const pointerFine = usePointerFine();
   const rawRotateX = useMotionValue(0);
   const rawRotateY = useMotionValue(0);
-  const rotateX = useSpring(rawRotateX, SPRING_CONFIG);
-  const rotateY = useSpring(rawRotateY, SPRING_CONFIG);
+  const rotateX = useSpring(rawRotateX, MOTION_SPRINGS.settle);
+  const rotateY = useSpring(rawRotateY, MOTION_SPRINGS.settle);
 
   const handleMouseMove = (event: MouseEvent<HTMLButtonElement>) => {
-    if (prefersReduced) return;
+    if (!motionOk || !pointerFine) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const xRatio = (event.clientX - rect.left) / rect.width;
@@ -51,44 +46,28 @@ export function TiltStartCard({
       onMouseMove={handleMouseMove}
       onMouseLeave={resetTilt}
       onBlur={resetTilt}
-      initial={prefersReduced ? false : { opacity: 0, y: 20 }}
+      initial={motionOk ? { opacity: 0, y: 20 } : false}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 'some' }}
-      whileHover={
-        prefersReduced
-          ? undefined
-          : {
-              y: -3,
-              boxShadow: 'var(--surface-shadow-hover)',
-            }
-      }
-      whileTap={
-        prefersReduced
-          ? undefined
-          : {
-              y: 0,
-              scale: 0.99,
-            }
-      }
+      whileTap={motionOk ? { scale: 0.99 } : undefined}
       transition={
-        prefersReduced
-          ? { duration: 0 }
-          : {
-              opacity: { duration: 0.42, delay: index * 0.08, ease: [0.16, 1, 0.3, 1] },
-              y: { duration: 0.42, delay: index * 0.08, ease: [0.16, 1, 0.3, 1] },
-              boxShadow: { duration: 0.18, ease: 'easeOut' },
+        motionOk
+          ? {
+              opacity: { duration: MOTION_DURATIONS_S.d320, delay: index * 0.08, ease: MOTION_EASE_ARRAY.out },
+              y: { duration: MOTION_DURATIONS_S.d320, delay: index * 0.08, ease: MOTION_EASE_ARRAY.out },
             }
+          : { duration: 0 }
       }
       style={
-        prefersReduced
-          ? undefined
-          : {
+        motionOk && pointerFine
+          ? {
               transformPerspective: 900,
               rotateX,
               rotateY,
             }
+          : undefined
       }
-      className={`ds-card-riso group flex flex-col justify-between p-6 text-left transition-colors duration-200 hover:border-[var(--orange)] hover:bg-[var(--cream-3)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${className}`.trim()}
+      className={`ds-card-riso ds-card-riso-interactive group flex flex-col justify-between p-6 text-left cursor-pointer ${className}`.trim()}
     >
       {children}
     </m.button>

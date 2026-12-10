@@ -153,7 +153,7 @@ export function SearchBar({
         </label>
         <Search
           aria-hidden="true"
-          className={`${isLarge ? 'w-5 h-5' : 'w-4 h-4'} shrink-0 text-[var(--orange-ink)]`}
+          className={`${isLarge ? 'w-5 h-5' : 'w-4 h-4'} shrink-0 text-[var(--plate-ink)]`}
           strokeWidth={1.75}
         />
         <input
@@ -198,7 +198,7 @@ export function SearchBar({
               resolvedInputRef.current?.focus();
             }}
             aria-label="Clear search"
-            className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--ink-2)] hover:bg-[var(--tan)] hover:text-[var(--ink)] transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+            className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--ink-2)] hover:bg-[var(--tan)] hover:text-[var(--ink)] transition-colors shrink-0 cursor-pointer "
           >
             <X aria-hidden="true" className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
@@ -210,7 +210,7 @@ export function SearchBar({
           id={listboxId}
           role="listbox"
           aria-label="Search suggestions"
-          className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-3)] divide-y divide-[var(--rule-2)] shadow-[var(--surface-shadow-hover)]"
+          className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-[var(--ink)] bg-[var(--paper-3)] divide-y divide-[var(--rule-2)] "
         >
           {suggestions.map((suggestion, idx) => {
             const isActive = idx === activeIndex;
@@ -225,12 +225,12 @@ export function SearchBar({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => selectSuggestion(suggestion)}
-                  className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left whitespace-normal break-words ds-ui font-medium leading-snug text-[var(--ink)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
+                  className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left whitespace-normal break-words ds-ui font-medium leading-snug text-[var(--ink)] transition-colors cursor-pointer  ${
                     isLarge ? 'text-[14px]' : 'text-[13px]'
                   } ${
                     isActive
                       ? 'bg-[var(--tan)]'
-                      : 'hover:bg-[var(--cream-2)]'
+                      : 'hover:bg-[var(--paper-2)]'
                   }`}
                 >
                   <span>{suggestion}</span>

@@ -1,68 +1,69 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
-  PALETTE,
   THEME_TOKENS,
-  COLOR_SWATCHES,
   TYPOGRAPHY_TOKENS,
-  BUTTON_SHADOW_TOKENS,
+  SPACE_TOKENS,
+  RADIUS_TOKENS,
+  MOTION_DURATION_MS,
+  MOTION_EASING,
+  Z_INDEX_TOKENS,
   getContrastRatio,
-  isAllowedPaletteHex,
   normalizeSearchQuery,
   formatSearchStatus,
+  type ThemePaletteTokens,
 } from './tokens.ts';
 
-test('palette contains strictly the 4 specified colors', () => {
-  assert.deepEqual(PALETTE, {
-    cream: '#EFE4D0',
-    ink: '#111111',
-    orange: '#F4A04A',
-    tan: '#D9CBB0',
-  });
-  assert.equal(COLOR_SWATCHES.length, 4);
-  for (const swatch of COLOR_SWATCHES) {
-    assert.equal(isAllowedPaletteHex(swatch.hex), true);
+function collectTsxFiles(dir: string): string[] {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectTsxFiles(full));
+    } else if (entry.name.endsWith('.tsx')) {
+      files.push(full);
+    }
   }
-  assert.equal(isAllowedPaletteHex('#FFFFFF'), false);
-  assert.equal(isAllowedPaletteHex('#000000'), false);
+  return files;
+}
+
+test('both themes define every Proof Sheet token', () => {
+  const expectedKeys: Array<keyof ThemePaletteTokens> = [
+    'paper',
+    'paper2',
+    'paper3',
+    'ink',
+    'ink2',
+    'ink3',
+    'plate',
+    'plateInk',
+    'onPlate',
+    'tan',
+    'clay',
+    'sage',
+    'rule',
+    'rule2',
+  ];
+  for (const mode of ['light', 'dark'] as const) {
+    for (const key of expectedKeys) {
+      assert.ok(THEME_TOKENS[mode][key], `${mode} theme missing token ${key}`);
+    }
+  }
+  assert.equal(SPACE_TOKENS[1], '4px');
+  assert.equal(RADIUS_TOKENS.r1, '2px');
+  assert.equal(MOTION_DURATION_MS.d120, 120);
+  assert.equal(MOTION_EASING.easeOut, 'cubic-bezier(0.16, 1, 0.3, 1)');
+  assert.equal(Z_INDEX_TOKENS.grain, 60);
 });
 
-test('headline uses Anton, uppercase, ink, and 4px 4px solid orange shadow with no blur', () => {
-  assert.equal(TYPOGRAPHY_TOKENS.headline.fontFamily, 'Anton');
-  assert.equal(TYPOGRAPHY_TOKENS.headline.textTransform, 'uppercase');
-  assert.equal(TYPOGRAPHY_TOKENS.headline.color, '#111111');
-  assert.equal(TYPOGRAPHY_TOKENS.headline.textShadow, '4px 4px 0px #F4A04A');
-});
-
-test('body and labels use Archivo semi-bold tight scale', () => {
-  assert.equal(TYPOGRAPHY_TOKENS.body.fontFamily, 'Archivo');
-  assert.equal(TYPOGRAPHY_TOKENS.body.fontWeight, 600);
-  assert.ok(TYPOGRAPHY_TOKENS.body.lineHeight <= 1.3);
-  assert.equal(TYPOGRAPHY_TOKENS.label.fontFamily, 'Archivo');
-  assert.equal(TYPOGRAPHY_TOKENS.label.fontWeight, 600);
-});
-
-test('button shadow tokens enforce 2px black border and zero-blur shifting orange shadow', () => {
-  assert.equal(BUTTON_SHADOW_TOKENS.borderWidthPx, 2);
-  assert.equal(BUTTON_SHADOW_TOKENS.borderColor, '#111111');
-  assert.equal(BUTTON_SHADOW_TOKENS.blurRadiusPx, 0);
-  assert.notEqual(
-    BUTTON_SHADOW_TOKENS.restingShadow,
-    BUTTON_SHADOW_TOKENS.hoverShadow
-  );
-});
-
-test('search query normalization collapses whitespace and formats clean status', () => {
-  assert.equal(normalizeSearchQuery('   anton   type  '), 'anton type');
-  assert.equal(formatSearchStatus('   '), '');
-  assert.equal(formatSearchStatus('  pill button '), 'Query: "pill button"');
-});
-
-test('light and dark theme text tokens achieve WCAG AA contrast (>= 4.5:1) on all surfaces', () => {
+test('all text/background pairs pass WCAG AA (>= 4.5:1) including alpha compositing on paper, paper2, paper3, and tan', () => {
   for (const mode of ['light', 'dark'] as const) {
     const t = THEME_TOKENS[mode];
-    const surfaces = [t.cream, t.cream2, t.cream3];
-    const textColors = [t.ink, t.ink2, t.ink3, t.orangeInk, t.clay, t.sage];
+    const surfaces = [t.paper, t.paper2, t.paper3, t.tan];
+    const textColors = [t.ink, t.ink2, t.ink3, t.plateInk, t.clay, t.sage];
     for (const surface of surfaces) {
       for (const fg of textColors) {
         const ratio = getContrastRatio(fg, surface);
@@ -72,6 +73,57 @@ test('light and dark theme text tokens achieve WCAG AA contrast (>= 4.5:1) on al
         );
       }
     }
-    assert.ok(getContrastRatio('#111111', t.orange) >= 4.5, 'dark ink on orange badge must pass 4.5:1');
+    const onPlateRatio = getContrastRatio(t.onPlate, t.plate);
+    assert.ok(
+      onPlateRatio >= 4.5,
+      `${mode} mode onPlate "${t.onPlate}" on plate "${t.plate}" had contrast ${onPlateRatio.toFixed(2)} (< 4.5:1)`,
+    );
   }
+});
+
+test('--plate is never used as a text color in TSX components', () => {
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const tsxFiles = collectTsxFiles(srcRoot);
+  for (const file of tsxFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      /text-\[var\(--plate\)\]/.test(content) || /color:\s*['"]?var\(--plate\)['"]?/.test(content),
+      false,
+      `${path.relative(process.cwd(), file)} uses --plate as a text color instead of --plate-ink or --on-plate`,
+    );
+  }
+});
+
+test('no raw hex literals appear inside src/components/** (except explicit SVG illustration allowlist)', () => {
+  const componentsRoot = path.resolve(process.cwd(), 'src/components');
+  const tsxFiles = collectTsxFiles(componentsRoot);
+  const allowlist = new Set<string>([
+    // Add explicit SVG-only illustration paths here if needed
+  ]);
+  for (const file of tsxFiles) {
+    const rel = path.relative(process.cwd(), file);
+    if (allowlist.has(rel)) continue;
+    const content = fs.readFileSync(file, 'utf8');
+    const matches = content.match(/#[0-9a-fA-F]{3,8}\b/g);
+    assert.equal(
+      matches,
+      null,
+      `${rel} contains raw hex literal(s): ${matches?.join(', ')}`,
+    );
+  }
+});
+
+test('typography tokens enforce Bricolage Grotesque display + Newsreader reading + JetBrains Mono', () => {
+  assert.equal(TYPOGRAPHY_TOKENS.display.fontFamily, 'Bricolage Grotesque Variable');
+  assert.equal(TYPOGRAPHY_TOKENS.display.variationSettings, '"wdth" 75, "wght" 800');
+  assert.equal(TYPOGRAPHY_TOKENS.reading.fontFamily, 'Newsreader Variable');
+  assert.equal(TYPOGRAPHY_TOKENS.reading.fontSizePx, 19.5);
+  assert.equal(TYPOGRAPHY_TOKENS.reading.measureCh, 66);
+  assert.equal(TYPOGRAPHY_TOKENS.mono.fontFamily, 'JetBrains Mono');
+});
+
+test('search query normalization collapses whitespace and formats clean status', () => {
+  assert.equal(normalizeSearchQuery('   bricolage   type  '), 'bricolage type');
+  assert.equal(formatSearchStatus('   '), '');
+  assert.equal(formatSearchStatus('  galley slip '), 'Query: "galley slip"');
 });

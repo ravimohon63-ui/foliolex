@@ -26,7 +26,7 @@ export function TopicMarquee({
           type="button"
           tabIndex={clone ? -1 : undefined}
           onClick={() => onSelect(topic)}
-          className="ds-ui whitespace-nowrap text-[13px] font-medium text-[var(--ink-2)] transition-colors hover:text-[var(--orange-ink)] underline decoration-transparent hover:decoration-[var(--orange)] underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+          className="ds-ui whitespace-nowrap text-[13px] font-medium text-[var(--ink-2)] transition-colors hover:text-[var(--plate-ink)] underline decoration-transparent hover:decoration-[var(--plate)] underline-offset-4 cursor-pointer "
         >
           {topic}
         </button>

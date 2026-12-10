@@ -8,6 +8,8 @@ import {
   Search,
   Sparkles,
   SunMoon,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -29,7 +31,16 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
   const { theme, toggleTheme } = useTheme();
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [soundOn, setSoundOn] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    try {
+      setSoundOn(window.localStorage.getItem('folio:sound:v1') === 'on');
+    } catch {
+      setSoundOn(false);
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -101,7 +112,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
         aria-modal="true"
         aria-label="Folio command palette"
         data-testid="command-palette"
-        className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-2)] text-[var(--ink)] shadow-[var(--surface-shadow-hover)]"
+        className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--ink)] bg-[var(--paper-2)] text-[var(--ink)] "
       >
         <form
           onSubmit={(e) => {
@@ -114,9 +125,9 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
               go(buildArticleHref(suggestions[0] || trimmed));
             }
           }}
-          className="flex items-center gap-4 border-b border-[var(--rule)] bg-[var(--cream-3)] px-4 py-4"
+          className="flex items-center gap-4 border-b border-[var(--rule)] bg-[var(--paper-3)] px-4 py-4"
         >
-          <Search className="h-4 w-4 shrink-0 text-[var(--orange-ink)]" aria-hidden="true" />
+          <Search className="h-4 w-4 shrink-0 text-[var(--plate-ink)]" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -159,7 +170,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                     onClick={() => go(buildSearchHref(query))}
                     className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
                   >
-                    <Search className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
+                    <Search className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" />
                     <span>Full-text search for &ldquo;{query.trim()}&rdquo;</span>
                   </button>
                 </li>
@@ -169,7 +180,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                     onClick={() => go(buildAskHref(query))}
                     className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium text-[var(--ink-2)] hover:bg-[var(--tan)] cursor-pointer"
                   >
-                    <MessageSquareText className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
+                    <MessageSquareText className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" />
                     <span>Ask with receipts: &ldquo;{query.trim()}&rdquo;</span>
                   </button>
                 </li>
@@ -186,7 +197,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   onClick={() => go('/')}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <Compass className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+                  <Compass className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
                   <span>Home · Cover &amp; On This Day</span>
                 </button>
               </li>
@@ -196,7 +207,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   onClick={() => go('/ask')}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <Sparkles className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+                  <Sparkles className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
                   <span>Ask with Receipts (/ask)</span>
                 </button>
               </li>
@@ -206,7 +217,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   onClick={() => go(buildCompareHref('Quantum computing', 'Artificial intelligence'))}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <GitCompareArrows className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+                  <GitCompareArrows className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
                   <span>Compare Articles Side-by-Side</span>
                 </button>
               </li>
@@ -216,7 +227,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   onClick={() => go('/notebook')}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <BookMarked className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+                  <BookMarked className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
                   <span>Notebook · Pinned Notes &amp; Exports</span>
                 </button>
               </li>
@@ -226,7 +237,7 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   onClick={() => go('/specimens')}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <Palette className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+                  <Palette className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
                   <span>Design System Specimens (/specimens)</span>
                 </button>
               </li>
@@ -239,8 +250,35 @@ export function SearchCommand({ open, onClose, onNavigate }: SearchCommandProps)
                   }}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
                 >
-                  <SunMoon className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+                  <SunMoon className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
                   <span>Switch to {theme === 'light' ? 'Nocturnal Study (Dark)' : 'Warm Vellum (Light)'}</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !soundOn;
+                    setSoundOn(next);
+                    void import('../../utils/sound').then((m) => {
+                      m.setSoundEnabled(next);
+                      if (next) m.playStampClick();
+                    });
+                  }}
+                  aria-pressed={soundOn}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left ds-ui text-[13px] font-medium hover:bg-[var(--tan)] cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    {soundOn ? (
+                      <Volume2 className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
+                    ) : (
+                      <VolumeX className="h-4 w-4 text-[var(--ink-3)]" aria-hidden="true" />
+                    )}
+                    <span>Sound: {soundOn ? 'on' : 'off'}</span>
+                  </span>
+                  <span className="ds-mono text-[10px] uppercase tracking-[0.08em] text-[var(--ink-3)]">
+                    &lt; 10 KB
+                  </span>
                 </button>
               </li>
             </ul>

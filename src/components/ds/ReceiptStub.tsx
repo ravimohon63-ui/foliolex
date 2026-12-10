@@ -1,4 +1,6 @@
 import { ExternalLink, ShieldCheck, X } from 'lucide-react';
+import { m } from 'motion/react';
+import { MOTION_EASE_ARRAY, useMotionOk } from '../../motion';
 import {
   inferReferenceMetadata,
   type ArticleReference,
@@ -6,13 +8,16 @@ import {
   type SourceDisagreement,
   type SourceVerificationResult,
 } from '../../utils/sourceReceipts';
+import { QueryFlag } from './QueryFlag';
 import { SourceTierMeter } from './SourceTierMeter';
+import { Stamp } from './Stamp';
 
 export interface OpenReceiptItem {
   key: string;
   sentenceText: string;
   refIds: string[];
   paragraphIndex: number;
+  sourceRect?: { left: number; top: number; width: number; height: number };
 }
 
 interface ReceiptStubProps {
@@ -25,6 +30,33 @@ interface ReceiptStubProps {
   onClose: (key: string) => void;
   onFocusSentence?: (key: string) => void;
   isFocused?: boolean;
+  isCompressed?: boolean;
+  onExpandCompressed?: (key: string) => void;
+}
+
+function highlightMatchingWords(passage: string, sentenceText: string): React.ReactNode {
+  const words = new Set(
+    sentenceText
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4),
+  );
+  if (words.size === 0) return passage;
+
+  return passage.split(/(\s+)/).map((tok, i) => {
+    const norm = tok.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (norm.length >= 4 && words.has(norm)) {
+      return (
+        <mark
+          key={i}
+          className="bg-[var(--plate)] text-[var(--on-plate)] px-0.5 font-semibold"
+        >
+          {tok}
+        </mark>
+      );
+    }
+    return tok;
+  });
 }
 
 export function ReceiptStub({
@@ -37,39 +69,96 @@ export function ReceiptStub({
   onClose,
   onFocusSentence,
   isFocused = false,
+  isCompressed = false,
+  onExpandCompressed,
 }: ReceiptStubProps) {
+  const motionOk = useMotionOk();
   const labelsSummary = references.map((r) => `[${r.label}]`).join(' ');
+  const primaryRef = references[0];
+  const primaryMeta = primaryRef ? inferReferenceMetadata(primaryRef) : null;
+
+  const anySupports = references.some(
+    (r) => verificationByRefId[r.id]?.verdict === 'supports',
+  );
+
+  // Compressed stacked slip header strip (56px)
+  if (isCompressed) {
+    return (
+      <div
+        data-receipt-stub-key={receipt.key}
+        className="ds-receipt-stub h-14 flex items-center justify-between px-4 transition-colors hover:bg-[var(--paper-2)]"
+      >
+        <button
+          type="button"
+          onClick={() => onExpandCompressed?.(receipt.key)}
+          className="flex flex-1 items-center gap-2 text-left min-w-0 cursor-pointer"
+        >
+          <span className="ds-mono text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--plate-ink)] shrink-0">
+            SLIP {labelsSummary}
+          </span>
+          <span className="ds-serif text-[13.5px] italic text-[var(--ink-2)] truncate">
+            {receipt.sentenceText}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onClose(receipt.key)}
+          aria-label={`Close receipt ${labelsSummary}`}
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <article
+    <m.article
       data-receipt-stub-key={receipt.key}
       tabIndex={0}
-      aria-label={`Receipt ${labelsSummary} for sentence`}
-      className={`ds-receipt-stub rounded-2xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-        isFocused ? 'ring-1 ring-[var(--orange)]' : ''
-      }`}
+      aria-label={`Galley slip ${labelsSummary}`}
+      animate={
+        anySupports && motionOk
+          ? { x: [0, -2, 2, 0] }
+          : undefined
+      }
+      transition={{ duration: 0.16, ease: MOTION_EASE_ARRAY.press }}
+      className={`ds-receipt-stub relative ${isFocused ? 'ring-1 ring-[var(--ink)]' : ''}`}
     >
+      {/* Side tear notches */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-9 -left-1.5 h-3 w-1.5 border-r-[1.5px] border-y-[1.5px] border-[var(--ink)] bg-[var(--paper)]"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-9 -right-1.5 h-3 w-1.5 border-l-[1.5px] border-y-[1.5px] border-[var(--ink)] bg-[var(--paper)]"
+      />
+
       <div className="p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--rule)] pb-2.5">
           <button
             type="button"
             onClick={() => onFocusSentence?.(receipt.key)}
-            className="ds-mono text-left text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--orange-ink)] hover:underline cursor-pointer"
+            className="ds-mono text-left text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--plate-ink)] hover:underline cursor-pointer"
           >
-            Receipt {labelsSummary}
+            SLIP {labelsSummary}
+            {primaryMeta ? ` · ${primaryMeta.tierLabel.toUpperCase()}` : ''}
           </button>
+
           <button
             type="button"
             onClick={() => onClose(receipt.key)}
             aria-label={`Close receipt ${labelsSummary}`}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+            className="inline-flex h-7 w-7 items-center justify-center text-[var(--ink-2)] transition-colors hover:bg-[var(--tan)] hover:text-[var(--ink)] cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={2} />
+            <X className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
           </button>
         </div>
 
         <blockquote className="ds-receipt-prose mb-4 border-b border-[var(--rule-2)] pb-3 text-[15px] italic text-[var(--ink)]">
-          &ldquo;{receipt.sentenceText}&rdquo;
+          <span className="ds-sentence-lit">&ldquo;{receipt.sentenceText}&rdquo;</span>
         </blockquote>
 
         <ul className="space-y-3">
@@ -91,7 +180,7 @@ export function ReceiptStub({
             return (
               <li
                 key={ref.id}
-                className="rounded-xl border border-[var(--rule)] bg-[var(--cream-2)] p-4"
+                className="border border-[var(--rule)] bg-[var(--paper-2)] p-3.5"
               >
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="ds-mono text-[10.5px] font-semibold text-[var(--ink)] break-words">
@@ -99,6 +188,13 @@ export function ReceiptStub({
                     {meta.domain ? ` · ${meta.domain}` : ''}
                     {meta.dateLabel ? ` · ${meta.dateLabel}` : ''}
                   </span>
+
+                  {verification?.verdict === 'supports' && (
+                    <Stamp kind="stet" animate seed={ref.id} />
+                  )}
+                  {(verification?.verdict === 'contradicts' || (!verification && disagreement)) && (
+                    <QueryFlag label="AU? Query" />
+                  )}
                 </div>
 
                 <SourceTierMeter
@@ -106,6 +202,7 @@ export function ReceiptStub({
                   tierLabel={meta.tierLabel}
                   reliability={meta.reliability}
                   stance={stance}
+                  matchScore={verification?.matchScore}
                   className="mb-2"
                 />
 
@@ -115,26 +212,26 @@ export function ReceiptStub({
 
                 {verification && (
                   <div
-                    className={`mt-3 rounded-xl p-3.5 text-[12px] ${
+                    className={`mt-3 p-3 text-[12px] ${
                       verification.verdict === 'supports'
                         ? 'ds-badge-sage'
                         : verification.verdict === 'contradicts'
                           ? 'ds-badge-clay'
-                          : 'border border-[var(--rule)] bg-[var(--cream-3)] text-[var(--ink-2)]'
+                          : 'border border-[var(--rule)] bg-[var(--paper-3)] text-[var(--ink-2)]'
                     }`}
                   >
                     <p className="ds-mono mb-1 text-[10.5px] font-bold uppercase tracking-[0.1em]">
                       {verification.verdict === 'supports'
-                        ? `Verified (${verification.matchScore}%): source states —`
+                        ? 'Verified: the source states —'
                         : verification.verdict === 'contradicts'
-                          ? `Mismatch detected (${verification.matchScore}%)`
+                          ? 'Contradiction detected'
                           : verification.verdict === 'partial'
-                            ? `Partial match (${verification.matchScore}%)`
-                            : 'Direct check inconclusive'}
+                            ? 'Partial overlap'
+                            : 'Verification inconclusive'}
                     </p>
                     {verification.quotedPassage && (
-                      <p className="ds-serif text-[13.5px] italic leading-snug text-[var(--ink)] mb-1">
-                        &ldquo;{verification.quotedPassage}&rdquo;
+                      <p className="ds-serif text-[13.5px] italic leading-snug text-[var(--ink)] mb-1.5 border-l-2 border-[var(--plate)] pl-2.5">
+                        &ldquo;{highlightMatchingWords(verification.quotedPassage, receipt.sentenceText)}&rdquo;
                       </p>
                     )}
                     <p className="ds-ui text-[12px] leading-snug">
@@ -143,16 +240,16 @@ export function ReceiptStub({
                   </div>
                 )}
 
-                <div className="mt-3.5 flex flex-wrap items-center gap-4">
+                <div className="mt-3 flex flex-wrap items-center gap-3">
                   {ref.url && (
                     <a
                       href={ref.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 ds-ui text-[12px] font-semibold text-[var(--ink)] underline decoration-[var(--orange)] decoration-1 underline-offset-4 hover:text-[var(--orange-ink)]"
+                      className="inline-flex items-center gap-1 ds-ui text-[12px] font-semibold text-[var(--ink)] underline decoration-[var(--plate)] decoration-1 underline-offset-4 hover:text-[var(--plate-ink)]"
                     >
                       <span>Open reference</span>
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
                     </a>
                   )}
 
@@ -163,8 +260,8 @@ export function ReceiptStub({
                       disabled={isVerifying}
                       className="ds-pill-sm disabled:opacity-60"
                     >
-                      <ShieldCheck className="h-3.5 w-3.5 text-[var(--sage)]" aria-hidden="true" />
-                      <span>{isVerifying ? 'Checking source…' : 'Verify claim'}</span>
+                      <ShieldCheck className="h-3.5 w-3.5 text-[var(--sage)]" aria-hidden="true" strokeWidth={1.75} />
+                      <span>{isVerifying ? 'Weighing the source…' : 'Verify claim'}</span>
                     </button>
                   )}
                 </div>
@@ -174,10 +271,10 @@ export function ReceiptStub({
         </ul>
 
         {disagreement && (
-          <div className="mt-4 rounded-xl ds-badge-clay p-4">
-            <p className="ds-mono mb-1 text-[10.5px] font-bold uppercase tracking-[0.1em]">
-              Disagreement recorded
-            </p>
+          <div className="mt-4 ds-badge-clay p-3.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <QueryFlag label="AU? Disagreement recorded" />
+            </div>
             <p className="ds-serif text-[14px] leading-snug text-[var(--ink)]">
               {disagreement.note}
             </p>
@@ -189,6 +286,6 @@ export function ReceiptStub({
           </div>
         )}
       </div>
-    </article>
+    </m.article>
   );
 }

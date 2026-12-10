@@ -31,15 +31,15 @@ export function TimelinePanel({
         </span>
       </div>
 
-      <ol className="relative space-y-5 border-l border-[var(--rule-strong)] pl-6">
+      <ol className="relative space-y-5 border-l border-[var(--ink)] pl-6">
         {events.map((ev) => (
           <li key={ev.id} className="relative">
             <span
               aria-hidden="true"
-              className="absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full border border-[var(--cream-2)] bg-[var(--orange)]"
+              className="absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full border border-[var(--paper-2)] bg-[var(--plate)]"
             />
             <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-5">
-              <span className="ds-headline-sm text-[22px] leading-none text-[var(--orange-ink)] tabular-nums shrink-0 min-w-[60px]">
+              <span className="ds-headline-sm text-[22px] leading-none text-[var(--plate-ink)] tabular-nums shrink-0 min-w-[60px]">
                 {ev.dateLabel}
               </span>
               <div className="min-w-0 flex-1">
@@ -49,7 +49,7 @@ export function TimelinePanel({
                 <button
                   type="button"
                   onClick={() => onJumpToParagraph(ev.paragraphIndex)}
-                  className="no-print mt-1.5 inline-flex items-center gap-1 ds-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)] hover:text-[var(--orange-ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                  className="no-print mt-1.5 inline-flex items-center gap-1 ds-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)] hover:text-[var(--plate-ink)] cursor-pointer "
                 >
                   <CornerDownRight className="h-3 w-3" aria-hidden="true" />
                   <span>Jump to passage</span>

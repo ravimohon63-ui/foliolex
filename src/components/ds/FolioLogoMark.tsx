@@ -30,7 +30,7 @@ export function FolioLogoMark({ size = 26, className = '' }: FolioLogoMarkProps)
         width="7.5"
         height="5"
         rx="1.5"
-        fill="var(--cream-3)"
+        fill="var(--paper-3)"
         stroke="var(--ink)"
         strokeWidth="1.5"
       />
@@ -40,11 +40,11 @@ export function FolioLogoMark({ size = 26, className = '' }: FolioLogoMarkProps)
         width="18"
         height="6"
         rx="1.5"
-        fill="var(--cream-3)"
+        fill="var(--paper-3)"
         stroke="var(--ink)"
         strokeWidth="1.5"
       />
-      <circle cx="17.5" cy="5.5" r="1.5" fill="var(--orange)" />
+      <circle cx="17.5" cy="5.5" r="1.5" fill="var(--plate)" />
     </svg>
   );
 }

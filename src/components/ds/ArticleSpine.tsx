@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GitBranch, Maximize2, MessageSquareText, Printer, Scale } from 'lucide-react';
+import { m } from 'motion/react';
+import { MOTION_EASE_ARRAY, useMotionOk } from '../../motion';
 import type { ArticleSection } from '../../utils/articleSections';
 import type { DepthLevel } from '../../utils/depthRewrite';
 import { DepthJugControl } from './DepthJugControl';
@@ -14,6 +16,7 @@ interface ArticleSpineProps {
   onRetryDepth: () => void;
   showingSourceWording: boolean;
   onToggleSourceWording: () => void;
+  onHoldSourceWording?: (held: boolean) => void;
   diffCount: number;
   sections: readonly ArticleSection[];
   onSelectSection: (sectionId: string) => void;
@@ -25,6 +28,7 @@ interface ArticleSpineProps {
   onOpenScopedAsk: () => void;
   onToggleFocus: () => void;
   onPrint: () => void;
+  readingMinutesLeft?: number;
 }
 
 export function ArticleSpine({
@@ -37,6 +41,7 @@ export function ArticleSpine({
   onRetryDepth,
   showingSourceWording,
   onToggleSourceWording,
+  onHoldSourceWording,
   diffCount,
   sections,
   onSelectSection,
@@ -48,7 +53,9 @@ export function ArticleSpine({
   onOpenScopedAsk,
   onToggleFocus,
   onPrint,
+  readingMinutesLeft,
 }: ArticleSpineProps) {
+  const motionOk = useMotionOk();
   const numberedSections = sections.filter(
     (s): s is ArticleSection & { numberLabel: string; title: string } =>
       Boolean(s.numberLabel && s.title),
@@ -71,7 +78,7 @@ export function ArticleSpine({
           setActiveSectionId(visible[0].target.id);
         }
       },
-      { rootMargin: '-12% 0px -65% 0px', threshold: 0 },
+      { rootMargin: '-14% 0px -65% 0px', threshold: 0 },
     );
 
     for (const sec of numberedSections) {
@@ -82,16 +89,91 @@ export function ArticleSpine({
     return () => observer.disconnect();
   }, [numberedSections]);
 
+  const activeIdx = Math.max(
+    0,
+    numberedSections.findIndex((s) => s.id === activeSectionId),
+  );
+  const remainingMinutes =
+    typeof readingMinutesLeft === 'number'
+      ? Math.max(
+          1,
+          Math.round(
+            readingMinutesLeft *
+              (1 - activeIdx / Math.max(numberedSections.length, 1)),
+          ),
+        )
+      : null;
+
   return (
     <aside
       data-print-hide="true"
-      aria-label="Article index and controls"
-      className="no-print hidden lg:block lg:sticky lg:top-6 lg:self-start w-[232px] shrink-0"
+      aria-label="Article spine ruler and reading depth"
+      className="no-print hidden lg:block lg:sticky lg:top-16 lg:self-start w-[220px] shrink-0"
     >
-      <div className="max-h-[calc(100vh-3rem)] space-y-6 overflow-y-auto pr-2">
-        {/* Depth Instrument */}
-        <section className="border-b border-[var(--rule)] pb-6">
-          <p className="ds-eyebrow mb-2">Reading Depth</p>
+      <div className="max-h-[calc(100vh-5rem)] space-y-6 overflow-y-auto pr-2">
+        {/* Spine Vertical Ruler Index */}
+        {numberedSections.length > 0 && (
+          <nav aria-label="Article table of contents ruler" className="border-b border-[var(--rule)] pb-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="ds-eyebrow">Contents Ruler</span>
+              {remainingMinutes !== null && (
+                <span className="ds-mono text-[10px] text-[var(--ink-3)] tabular-nums">
+                  {remainingMinutes}m left
+                </span>
+              )}
+            </div>
+
+            <div className="relative pl-3.5 border-l border-[var(--rule)]">
+              {/* Gliding plate active marker along ruler */}
+              <m.span
+                aria-hidden="true"
+                animate={{
+                  y: activeIdx * 34,
+                }}
+                transition={
+                  motionOk
+                    ? { duration: 0.24, ease: MOTION_EASE_ARRAY.out }
+                    : { duration: 0 }
+                }
+                className="absolute -left-[2.5px] top-1.5 h-4 w-[4px] bg-[var(--plate)]"
+              />
+
+              <ul className="space-y-1">
+                {numberedSections.map((section) => {
+                  const isActive = activeSectionId === section.id;
+                  return (
+                    <li key={section.id} className="min-h-[30px] flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => onSelectSection(section.id)}
+                        className={`group flex w-full items-baseline gap-2 py-1 text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'font-bold text-[var(--ink)]'
+                            : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        <span
+                          className={`ds-mono shrink-0 text-[10px] font-bold ${
+                            isActive ? 'text-[var(--plate-ink)]' : 'text-[var(--ink-3)]'
+                          }`}
+                        >
+                          {section.numberLabel}
+                        </span>
+                        <span className="ds-ui text-[12px] leading-snug truncate">
+                          {section.title}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </nav>
+        )}
+
+        {/* Docked 96x140 Depth Jug */}
+        <section className="border-b border-[var(--rule)] pb-5">
+          <p className="ds-eyebrow mb-3">Reading Depth</p>
           <DepthJugControl
             variant="spine"
             depth={depth}
@@ -103,6 +185,7 @@ export function ArticleSpine({
             onRetry={onRetryDepth}
             showingSourceWording={showingSourceWording}
             onToggleSourceWording={onToggleSourceWording}
+            onHoldSourceWording={onHoldSourceWording}
             diffCount={diffCount}
           />
         </section>
@@ -112,16 +195,16 @@ export function ArticleSpine({
           <section className="border-b border-[var(--rule)] pb-4">
             {isCheckingDisagreements ? (
               <p className="ds-mono text-[10.5px] text-[var(--ink-3)]">
-                Checking references…
+                Checking other references…
               </p>
             ) : (
               <button
                 type="button"
                 onClick={onJumpToFirstConflict}
-                className="ds-badge-clay flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-2 text-left transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--clay)]"
+                className="ds-badge-clay flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] cursor-pointer"
               >
-                <span className="inline-flex items-center gap-2 ds-mono text-[10.5px] font-bold uppercase tracking-[0.06em]">
-                  <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 ds-mono text-[10.5px] font-bold uppercase tracking-[0.06em]">
+                  <Scale className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
                   <span>
                     {conflictCount} {conflictCount === 1 ? 'Conflict' : 'Conflicts'}
                   </span>
@@ -132,56 +215,20 @@ export function ArticleSpine({
           </section>
         )}
 
-        {/* Scroll-Spy Index */}
-        {numberedSections.length > 0 && (
-          <nav aria-label="Article table of contents" className="border-b border-[var(--rule)] pb-6">
-            <p className="ds-eyebrow mb-2">Contents</p>
-            <ul className="space-y-1">
-              {numberedSections.map((section) => {
-                const isActive = activeSectionId === section.id;
-                return (
-                  <li key={section.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectSection(section.id)}
-                      className={`group flex w-full items-baseline gap-2 rounded-lg px-2 py-2 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)] ${
-                        isActive
-                          ? 'bg-[var(--cream-2)] font-bold text-[var(--ink)]'
-                          : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      <span
-                        className={`ds-mono shrink-0 text-[10px] font-bold ${
-                          isActive ? 'text-[var(--orange-ink)]' : 'text-[var(--ink-3)]'
-                        }`}
-                      >
-                        {section.numberLabel}
-                      </span>
-                      <span className="ds-ui text-[12.5px] leading-snug line-clamp-2">
-                        {section.title}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        )}
-
-        {/* Thread Graph Mini-View */}
+        {/* Thread Entities */}
         {linkedEntities.length > 0 && (
-          <section className="border-b border-[var(--rule)] pb-6">
-            <p className="ds-eyebrow mb-2 flex items-center gap-2">
-              <GitBranch className="h-3 w-3" aria-hidden="true" />
+          <section className="border-b border-[var(--rule)] pb-5">
+            <p className="ds-eyebrow mb-2 flex items-center gap-1.5">
+              <GitBranch className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
               <span>Thread Graph</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {linkedEntities.slice(0, 8).map((entity) => (
+              {linkedEntities.slice(0, 7).map((entity) => (
                 <button
                   key={entity}
                   type="button"
                   onClick={() => onPeekEntity(entity)}
-                  className="rounded-md border border-[var(--rule)] bg-[var(--cream-2)] px-2 py-1 ds-ui text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--orange)] hover:text-[var(--ink)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                  className="border border-[var(--rule)] bg-[var(--paper-2)] px-2 py-1 ds-ui text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--plate)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   {entity}
                 </button>
@@ -190,14 +237,14 @@ export function ArticleSpine({
           </section>
         )}
 
-        {/* Edition Actions */}
+        {/* Actions */}
         <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={onOpenScopedAsk}
             className="ds-pill-sm w-full justify-start"
           >
-            <MessageSquareText className="h-3.5 w-3.5 text-[var(--orange-ink)]" aria-hidden="true" />
+            <MessageSquareText className="h-3.5 w-3.5 text-[var(--plate-ink)]" aria-hidden="true" strokeWidth={1.75} />
             <span>Ask about this page</span>
           </button>
 
@@ -207,7 +254,7 @@ export function ArticleSpine({
               onClick={onToggleFocus}
               className="ds-pill-sm flex-1"
             >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
               <span>Focus (F)</span>
             </button>
             <button
@@ -215,7 +262,7 @@ export function ArticleSpine({
               onClick={onPrint}
               className="ds-pill-sm flex-1"
             >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.75} />
               <span>Print</span>
             </button>
           </div>

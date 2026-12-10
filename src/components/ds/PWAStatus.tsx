@@ -30,9 +30,9 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-full border border-[var(--rule-strong)] bg-[var(--cream-3)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] shadow-[var(--surface-shadow)]"
+      className="no-print fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--paper-3)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] "
     >
-      <WifiOff className="h-4 w-4 text-[var(--orange-ink)]" aria-hidden="true" />
+      <WifiOff className="h-4 w-4 text-[var(--plate-ink)]" aria-hidden="true" />
       <span>Offline edition · Cached articles available</span>
     </div>
   );

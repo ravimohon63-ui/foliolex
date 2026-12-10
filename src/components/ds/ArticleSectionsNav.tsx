@@ -78,7 +78,7 @@ export function ArticleSectionsNav({
         <nav
           id={menuId}
           aria-label="Article sections"
-          className="absolute left-0 top-full z-30 mt-2 w-[min(86vw,320px)] max-h-[52vh] overflow-y-auto rounded-2xl border border-[var(--rule-strong)] bg-[var(--cream-3)] p-2 text-left shadow-[var(--surface-shadow-hover)]"
+          className="absolute left-0 top-full z-30 mt-2 w-[min(86vw,320px)] max-h-[52vh] overflow-y-auto rounded-2xl border border-[var(--ink)] bg-[var(--paper-3)] p-2 text-left "
         >
           <ul className="divide-y divide-[var(--rule-2)]">
             {numberedSections.map((section) => (
@@ -89,9 +89,9 @@ export function ArticleSectionsNav({
                     setIsOpen(false);
                     onSelectSection(section.id);
                   }}
-                  className="flex w-full items-baseline gap-4 rounded-xl px-4 py-2 text-left transition-colors hover:bg-[var(--tan)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--orange)]"
+                  className="flex w-full items-baseline gap-4 rounded-xl px-4 py-2 text-left transition-colors hover:bg-[var(--tan)] cursor-pointer "
                 >
-                  <span className="ds-mono shrink-0 text-[11px] font-bold tracking-[0.06em] text-[var(--orange-ink)]">
+                  <span className="ds-mono shrink-0 text-[11px] font-bold tracking-[0.06em] text-[var(--plate-ink)]">
                     {section.numberLabel}
                   </span>
                   <span className="ds-ui text-[13px] font-semibold leading-snug text-[var(--ink)]">

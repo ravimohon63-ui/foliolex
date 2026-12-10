@@ -5,25 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Folio — Read with receipts</title>
     <meta name="description" content="The encyclopedia where every sentence carries a receipt. Verified citations, surfaced source disagreements, and live depth control." />
-    <meta name="theme-color" content="#F4EFE6" />
+    <meta name="theme-color" content="#F3ECDC" />
     <meta property="og:title" content="Folio — Read with receipts" />
     <meta property="og:description" content="Every sentence as a receiptable claim. Read Wikipedia with inline citation receipts, surfaced disagreements, and adjustable reading depth." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/api/og/Folio.svg" />
+    <meta property="og:image" content="/api/og/Folio.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Folio — Read with receipts" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Folio — Read with receipts" />
     <meta name="twitter:description" content="Every sentence as a receiptable claim." />
-    <meta name="twitter:image" content="/api/og/Folio.svg" />
+    <meta name="twitter:image" content="/api/og/Folio.png" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,SOFT,wght@0,9..144,50,400..600;1,9..144,50,400..600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <script>
       (function () {
         try {
@@ -33,7 +30,7 @@
             : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
           document.documentElement.setAttribute('data-theme', theme);
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', theme === 'dark' ? '#101113' : '#F4EFE6');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#14100B' : '#F3ECDC');
         } catch (e) {}
       })();
     </script>
@@ -43,4 +40,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
